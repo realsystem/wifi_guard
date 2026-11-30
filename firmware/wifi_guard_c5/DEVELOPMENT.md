@@ -16,7 +16,7 @@ Design base: the owner's implementation prompt (phases 0-7). The security observ
 |---|---|
 | 0 Inspection | Done |
 | 1 Foundation | Done, verified on hardware (merged, PR #1) |
-| 2 Wi-Fi inventory | **Built and verified on hardware 2026-11-29; host unit tests written but NOT yet run** (see issue 1) |
+| 2 Wi-Fi inventory | **Built and verified on hardware 2026-11-29; host tests pass in CI (106 checks, ASan + UBSan)** (PR #2) |
 | 3 HA integration | Not started |
 | 4 Security detection | Not started |
 | 5 BLE | Not started |
@@ -49,7 +49,7 @@ Design base: the owner's implementation prompt (phases 0-7). The security observ
 - Heap with Wi-Fi running: 183 212 bytes free, minimum 175 376, flat over the 100 s (it was 323 060 before Wi-Fi started). Tasks: 7.
 
 ### Not verified yet
-- Host unit tests (`test/test_frame_parser.c`): written (about 150 checks) and compiled with the RISC-V cross compiler (`-Wall -Wextra -Werror`), never run.
+- Host unit tests cover only the parser. They have not run on the dev PC (no compiler); they run in GitHub Actions. Not covered by any test: `ap_inventory`, the pipeline, the scheduler (hardware-checked only).
 - Config save/load across reboot, config reset, NVS-corrupt fallback.
 - Long-run stability (design asks for 24 h), USB unplug/replug behaviour, behaviour with a very busy RF environment (queue drops).
 - Real 802.11w deauth, association and probe-request traffic parsing on live air (the counters exist; only beacons and probe responses were seen).
@@ -62,9 +62,9 @@ Design base: the owner's implementation prompt (phases 0-7). The security observ
   prefers the channel announced inside the frame.
 
 ## Unresolved issues and open questions
-1. **No host compiler on this PC, so the unit tests have not run.** A throwaway `pip install ziglang` (provides `zig cc`) was declined by the
-   permission system. Options: approve that install, install a C compiler (MinGW/MSYS2), or run the tests in CI (GitHub Actions on `ubuntu-latest`).
-   The CI route needs no local install and is probably best; a workflow file is not added yet.
+1. **No host compiler on this PC.** A throwaway `pip install ziglang` was declined by the permission system, so the parser tests run in CI
+   (`.github/workflows/host-tests.yml`: gcc, AddressSanitizer + UBSan, then `check_passive.py`): 106 checks, 0 failed on PR #2.
+   `ap_inventory.c` is also pure C and should get host tests next (eviction, hidden-SSID handling, change detection).
 2. `timestamp` is the chip's retained RTC time, not wall-clock UTC. Phase 3: the add-on stamps receive time, or add time sync.
 3. No serial input path yet: GET/SET/SAVE/RESET configuration over serial (design section 8) is not implemented; `config_manager` has the functions.
 4. Hop timing means any one channel is heard only 2 s of every 24 s. Short events (a deauth burst of a few frames) can be missed entirely.

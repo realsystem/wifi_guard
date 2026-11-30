@@ -47,7 +47,7 @@ Stored in NVS (`wg_cfg`, schema version 2): `device_id` (default `wifi_guard_c5_
 ## Tests
 - Host unit tests for the parser: `test/test_frame_parser.c` (synthetic frames only; nothing is received or sent). Build and run with any C compiler:
   `cc -Wall -Wextra -Werror -Imain test/test_frame_parser.c main/frame_parser.c -o test_frame_parser && ./test_frame_parser`.
-  Status: compiled, not yet run (no host compiler on the dev PC; see `DEVELOPMENT.md`).
+  Status: 106 checks pass in CI (GitHub Actions, gcc with ASan/UBSan); not run on the dev PC (no compiler there).
 - Passive guard: `python tools/check_passive.py`.
 
 ## Limits
