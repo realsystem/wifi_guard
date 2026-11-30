@@ -23,6 +23,7 @@ $idfRoot = "C:\ESPHome\idf"
 $env:IDF_PATH = "$idfRoot\frameworks\5.5.6"
 $env:IDF_TOOLS_PATH = $idfRoot
 $env:IDF_PYTHON_ENV_PATH = "$idfRoot\penvs\5.5.6"
+$env:ESP_ROM_ELF_DIR = "$idfRoot\tools\esp-rom-elfs\20260528"  # only used for the debugger init file
 $env:PATH = "$idfRoot\tools\cmake\3.30.2\bin;$idfRoot\tools\ninja\1.12.1;" +
             "$idfRoot\tools\riscv32-esp-elf\esp-14.2.0_20260121\riscv32-esp-elf\bin;" +
             "$idfRoot\tools\idf-exe\1.0.3;" + $env:PATH

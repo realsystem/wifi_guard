@@ -1,0 +1,33 @@
+name: host-tests
+
+# Runs the radio-free firmware code on a PC: the 802.11 frame parser unit tests (synthetic frames only,
+# with AddressSanitizer and UBSan) and the passive-only source check. No ESP-IDF needed.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: host-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  parser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the parser tests
+        working-directory: firmware/wifi_guard_c5
+        run: |
+          gcc -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -fno-sanitize-recover=all \
+            -Imain test/test_frame_parser.c main/frame_parser.c -o test_frame_parser
+      - name: Run the parser tests
+        working-directory: firmware/wifi_guard_c5
+        run: ./test_frame_parser
+      - name: Passive-only check
+        working-directory: firmware/wifi_guard_c5
+        run: python3 tools/check_passive.py
