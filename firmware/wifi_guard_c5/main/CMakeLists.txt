@@ -4,6 +4,11 @@ idf_component_register(
         "config_manager.c"
         "transport_usb.c"
         "health_monitor.c"
+        "frame_parser.c"
+        "ap_inventory.c"
+        "wifi_monitor.c"
+        "wifi_pipeline.c"
+        "channel_scheduler.c"
     INCLUDE_DIRS "."
     REQUIRES
         nvs_flash
@@ -13,5 +18,8 @@ idf_component_register(
         esp_system
         esp_timer
         esp_app_format
+        esp_wifi
+        esp_event
+        esp_netif
         freertos
 )

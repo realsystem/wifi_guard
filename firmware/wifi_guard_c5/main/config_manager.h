@@ -11,7 +11,7 @@
 #include "esp_err.h"
 #include "cJSON.h"
 
-#define WG_CONFIG_SCHEMA_VERSION 1
+#define WG_CONFIG_SCHEMA_VERSION 2
 #define WG_DEVICE_ID_MAX_LEN 32
 
 typedef enum {
@@ -23,6 +23,12 @@ typedef struct {
     char device_id[WG_DEVICE_ID_MAX_LEN];
     wg_mode_t mode;
     uint32_t heartbeat_seconds;
+    // Wi-Fi monitoring (receive-only). Channel lists are fixed in channel_scheduler.c: 2.4 GHz 1/6/11 and
+    // the non-DFS 5 GHz channels allowed in the US; only the bands and the dwell time are configurable.
+    bool wifi_enabled;
+    bool wifi_band_24;
+    bool wifi_band_5;
+    uint32_t channel_dwell_ms;
 } wg_config_t;
 
 // Loads configuration from NVS, or writes and returns built-in defaults if none is stored

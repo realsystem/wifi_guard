@@ -12,6 +12,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "transport_usb.h"
+#include "wifi_pipeline.h"
 
 static const char *TAG = "health_monitor";
 #define BOOT_MESSAGE_DELAY_S 3
@@ -94,8 +95,9 @@ static void heartbeat_task(void *arg)
         cJSON_AddNumberToObject(obj, "free_heap_bytes", free_heap);
         cJSON_AddNumberToObject(obj, "min_free_heap_bytes", min_free_heap);
         cJSON_AddNumberToObject(obj, "task_count", uxTaskGetNumberOfTasks());
-        // Radio/frame counters (frames_seen, frames_dropped, scan coverage) are added once
-        // Phase 2's channel scheduler and frame_parser exist; omitted here rather than faked.
+        if (cfg->wifi_enabled) {
+            cJSON_AddItemToObject(obj, "wifi", wifi_pipeline_stats_json());
+        }
         transport_usb_send(obj);
 
         // Reset the watchdog every second instead of once per heartbeat_seconds: the TWDT

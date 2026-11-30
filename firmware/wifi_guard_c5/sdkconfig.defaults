@@ -18,3 +18,9 @@ CONFIG_ESP_TASK_WDT_PANIC=y
 
 # No PSRAM on this board: keep this explicit so a future change doesn't assume it's there.
 # (ESP32-C5 dev boards generally have no PSRAM; the SOC does not require it.)
+
+# 4 MB flash with one large app partition (see partitions.csv). The Wi-Fi stack alone is ~0.9 MB, and
+# BLE and MQTT/TLS come later, so the default 1 MB slot would run out.
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"

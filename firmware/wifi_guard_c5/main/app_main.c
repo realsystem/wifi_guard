@@ -1,19 +1,18 @@
-// Wi-Fi Guard C5 — Phase 1 (foundation).
+// Wi-Fi Guard C5 — Phase 2 (Wi-Fi inventory).
 //
-// Scope, deliberately: boot, load/validate configuration, bring up the USB-serial JSON
-// transport, and start health telemetry. No radio code exists yet (Phase 2 adds Wi-Fi
-// promiscuous capture; Phase 5 adds BLE). This firmware cannot transmit on any radio: it does
-// not call esp_wifi_init(), any BLE controller API, or any 802.15.4 API at all.
-//
-// Acceptance for this phase (per the design doc): a working ESP32-C5 that boots and reports
-// diagnostic JSON over USB.
+// Boot, load/validate configuration, bring up the USB-serial JSON transport, start health telemetry,
+// then (if enabled) receive-only Wi-Fi management-frame capture with channel hopping and an AP
+// inventory. Phase 5 adds BLE. This firmware never transmits on any radio: the Wi-Fi driver runs in
+// "null" mode with promiscuous reception only, and tools/check_passive.py rejects transmit APIs.
 
 #include "esp_log.h"
 #include "nvs_flash.h"
 
+#include "channel_scheduler.h"
 #include "config_manager.h"
 #include "health_monitor.h"
 #include "transport_usb.h"
+#include "wifi_monitor.h"
 
 static const char *TAG = "app_main";
 
@@ -44,4 +43,21 @@ void app_main(void)
     ESP_LOGI(TAG, "device_id=%s heartbeat_seconds=%u", s_config.device_id, s_config.heartbeat_seconds);
 
     health_monitor_start(&s_config);
+
+    if (s_config.wifi_enabled) {
+        // Receive-only: wifi_monitor never connects, scans actively or transmits (see wifi_monitor.h).
+        err = wifi_monitor_start(s_config.wifi_band_24, s_config.wifi_band_5);
+        if (err == ESP_OK) {
+            channel_scheduler_start(&s_config);
+        } else {
+            // A radio start-up failure must be visible to the receiver, not silent: report it and keep
+            // the heartbeat running so the host sees "alive but not monitoring".
+            ESP_LOGE(TAG, "Wi-Fi monitor failed to start: %s", esp_err_to_name(err));
+            cJSON *obj = transport_usb_envelope("status");
+            cJSON_AddStringToObject(obj, "status", "error");
+            cJSON_AddStringToObject(obj, "error", "wifi_start_failed");
+            cJSON_AddStringToObject(obj, "detail", esp_err_to_name(err));
+            transport_usb_send(obj);
+        }
+    }
 }

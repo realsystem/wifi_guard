@@ -9,7 +9,7 @@
 
 static const char *TAG = "config_manager";
 static const char *NVS_NAMESPACE = "wg_cfg";
-static const char *NVS_KEY_BLOB = "cfg_v1"; // name ties the key to the schema version on purpose
+static const char *NVS_KEY_BLOB = "cfg_v2"; // name ties the key to the schema version on purpose
 
 void config_manager_defaults(wg_config_t *out)
 {
@@ -28,6 +28,10 @@ void config_manager_defaults(wg_config_t *out)
 
     out->mode = WG_MODE_PASSIVE_USB;
     out->heartbeat_seconds = 30;
+    out->wifi_enabled = true;
+    out->wifi_band_24 = true;
+    out->wifi_band_5 = true;
+    out->channel_dwell_ms = 2000;  // initial test value from the design, not a tuned optimum
 }
 
 bool config_manager_validate(const wg_config_t *cfg, char *err_out, size_t err_len)
@@ -50,6 +54,14 @@ bool config_manager_validate(const wg_config_t *cfg, char *err_out, size_t err_l
     }
     if (cfg->heartbeat_seconds < 5 || cfg->heartbeat_seconds > 3600) {
         snprintf(err_out, err_len, "heartbeat_seconds must be 5-3600");
+        return false;
+    }
+    if (cfg->channel_dwell_ms < 100 || cfg->channel_dwell_ms > 10000) {
+        snprintf(err_out, err_len, "channel_dwell_ms must be 100-10000");
+        return false;
+    }
+    if (cfg->wifi_enabled && !cfg->wifi_band_24 && !cfg->wifi_band_5) {
+        snprintf(err_out, err_len, "wifi enabled but no band selected");
         return false;
     }
     return true;
@@ -127,5 +139,11 @@ cJSON *config_manager_to_json(const wg_config_t *cfg)
     cJSON_AddStringToObject(obj, "device_id", cfg->device_id);
     cJSON_AddStringToObject(obj, "mode", cfg->mode == WG_MODE_PASSIVE_USB ? "passive_usb" : "unknown");
     cJSON_AddNumberToObject(obj, "heartbeat_seconds", cfg->heartbeat_seconds);
+    cJSON *wifi = cJSON_AddObjectToObject(obj, "wifi");
+    cJSON_AddBoolToObject(wifi, "enabled", cfg->wifi_enabled);
+    cJSON *bands = cJSON_AddArrayToObject(wifi, "bands");
+    if (cfg->wifi_band_24) cJSON_AddItemToArray(bands, cJSON_CreateString("2.4GHz"));
+    if (cfg->wifi_band_5) cJSON_AddItemToArray(bands, cJSON_CreateString("5GHz"));
+    cJSON_AddNumberToObject(wifi, "channel_dwell_ms", cfg->channel_dwell_ms);
     return obj;
 }
