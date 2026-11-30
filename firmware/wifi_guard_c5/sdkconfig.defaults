@@ -1,0 +1,20 @@
+# Wi-Fi Guard C5 — base sdkconfig for Phase 1 (foundation only; no radio yet).
+#
+# Target: ESP32-C5 (RISC-V, single core + LP core, no PSRAM on the connected dev board).
+CONFIG_IDF_TARGET="esp32c5"
+
+# The connected board exposes native USB-Serial/JTAG (no CP210x/CH340 bridge). Route the
+# console (and our own JSON-lines output) there; this is also esptool's flashing port.
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
+
+# Keep the task watchdog on: a hung channel-scheduler or scan loop (Phase 2+) must be
+# visible, not silent. 1-task-wdt covers the main task from Phase 1 on.
+CONFIG_ESP_TASK_WDT_EN=y
+CONFIG_ESP_TASK_WDT_INIT=y
+CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU0=y
+CONFIG_ESP_TASK_WDT_TIMEOUT_S=10
+CONFIG_ESP_TASK_WDT_PANIC=y
+
+# No PSRAM on this board: keep this explicit so a future change doesn't assume it's there.
+# (ESP32-C5 dev boards generally have no PSRAM; the SOC does not require it.)
