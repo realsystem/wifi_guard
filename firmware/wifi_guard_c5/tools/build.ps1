@@ -1,0 +1,54 @@
+# Build (and optionally flash) the Wi-Fi Guard C5 firmware with the ESP-IDF 5.5.6 that ESPHome
+# already installed on this PC (C:\ESPHome\idf). No separate ESP-IDF install is needed.
+#
+#   .\tools\build.ps1                 # build
+#   .\tools\build.ps1 -Flash COM8     # build, then flash over that port
+#   .\tools\build.ps1 -Idf "-C . menuconfig"   # any other idf.py arguments (instead of building)
+#
+# One-time prerequisite (RISC-V toolchain for the ESP32-C5; ESPHome only installs Xtensa):
+#   $env:IDF_PATH="C:\ESPHome\idf\frameworks\5.5.6"; $env:IDF_TOOLS_PATH="C:\ESPHome\idf"
+#   C:\ESPHome\venv312\Scripts\python.exe "$env:IDF_PATH\tools\idf_tools.py" install --targets=esp32c5
+# Paths below are the versions found on this PC; update them if ESPHome updates its IDF.
+
+param(
+    [string]$Flash = "",
+    [string]$Idf = ""
+)
+
+# Native tools (idf.py prints harmless "not a git repository" notes on stderr); judge success by exit code.
+$ErrorActionPreference = "Continue"
+$root = Split-Path -Parent $PSScriptRoot
+$idfRoot = "C:\ESPHome\idf"
+
+$env:IDF_PATH = "$idfRoot\frameworks\5.5.6"
+$env:IDF_TOOLS_PATH = $idfRoot
+$env:IDF_PYTHON_ENV_PATH = "$idfRoot\penvs\5.5.6"
+$env:PATH = "$idfRoot\tools\cmake\3.30.2\bin;$idfRoot\tools\ninja\1.12.1;" +
+            "$idfRoot\tools\riscv32-esp-elf\esp-14.2.0_20260121\riscv32-esp-elf\bin;" +
+            "$idfRoot\tools\idf-exe\1.0.3;" + $env:PATH
+
+$py = "$idfRoot\penvs\5.5.6\Scripts\python.exe"
+$idfpy = "$env:IDF_PATH\tools\idf.py"
+
+Push-Location $root
+try {
+    if ($Idf -ne "") {
+        & $py $idfpy @($Idf -split " ")
+        return
+    }
+    if (-not (Test-Path "sdkconfig")) {
+        & $py $idfpy -C . set-target esp32c5
+    }
+    & $py $idfpy -C . build
+    if ($LASTEXITCODE -ne 0) { throw "build failed" }
+    if ($Flash -ne "") {
+        # esptool from the ESPHome venv; the board's flash is 4 MB.
+        & "C:\ESPHome\venv312\Scripts\python.exe" -m esptool --chip esp32c5 -p $Flash -b 460800 `
+            --before default_reset --after hard_reset write_flash --flash_mode dio --flash_size 4MB `
+            --flash_freq 80m 0x2000 build\bootloader\bootloader.bin 0x8000 build\partition_table\partition-table.bin `
+            0x10000 build\wifi_guard_c5.bin
+    }
+}
+finally {
+    Pop-Location
+}
