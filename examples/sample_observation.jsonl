@@ -1,0 +1,4 @@
+{"type":"boot","sensor":"wifi_guard_01","chip_id":"ABC123","core":"3.1.2"}
+{"type":"heartbeat","sensor":"wifi_guard_01","uptime_ms":15000,"free_heap":38000}
+{"type":"observation","sensor":"wifi_guard_01","scan_id":1,"uptime_ms":5100,"ssid":"ExampleWiFi","bssid":"AA:BB:CC:11:22:33","channel":6,"rssi":-51,"auth":"WPA2","hidden":false}
+{"type":"scan_complete","sensor":"wifi_guard_01","scan_id":1,"uptime_ms":5200,"network_count":1}

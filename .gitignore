@@ -1,0 +1,6 @@
+build/
+sdkconfig
+sdkconfig.old
+# original flash image of the review board: may hold stored Wi-Fi credentials
+review/board_backup/
+__pycache__/
