@@ -130,7 +130,7 @@ class Guard:
         self.opts = opts
         self.conn = conn
         self.client = client
-        self.sensor_id = opts.get("sensor_id", "wifi_guard_01")
+        self.sensor_id = opts.get("sensor_id", "wifi_guard_c5_01")
         self.topic = f"{BASE}/{self.sensor_id}"
         self.availability_topic = f"{self.topic}/availability"
         self.last_heartbeat = 0
@@ -141,8 +141,7 @@ class Guard:
         self.network_count = 0
         self.bad_lines = 0
         self.baseline_hours = max(1, min(720, to_int(opts.get("baseline_hours", 48), 48)))
-        self.c5_seen = False
-        self.c5 = {}                       # latest values reported by an ESP32-C5 (published as extra entities)
+        self.c5 = {}                       # latest values reported by the sensor (published as entities)
         self.inv_seq = int(time.time())    # one id per inventory report, so "seen in N scans" counts reports
         self.warned_protocol = False
         self.cooldowns = {}
@@ -163,13 +162,6 @@ class Guard:
                 "state for %s hours; review enrolled APs afterward.",
                 self.baseline_hours,
             )
-        elif meta_get(self.conn, "baseline_complete", "0") == "1" and not meta_get(self.conn, "baseline_end"):
-            # a database from the first version: its baseline APs were never marked trusted
-            end = float(started) + self.baseline_hours * 3600
-            end_iso = datetime.fromtimestamp(end, timezone.utc).isoformat(timespec="seconds")
-            meta_set(self.conn, "baseline_end", end)
-            self.conn.execute("UPDATE aps SET trusted=1 WHERE first_seen<=?", (end_iso,))
-            log.warning("Marked the APs of the original baseline as trusted (database upgrade).")
         self.conn.commit()
 
     def baseline_complete(self):
@@ -212,7 +204,7 @@ class Guard:
             "identifiers": [self.sensor_id],
             "name": "Wi-Fi Guard",
             "manufacturer": "DIY",
-            "model": "ESP32-C5 passive Wi-Fi sensor" if self.c5_seen else "ESP8266 passive Wi-Fi sensor",
+            "model": "ESP32-C5 passive Wi-Fi sensor",
         }
         entities = [
             ("network_count", "Networks observed", "wifi", "measurement"),
@@ -220,15 +212,12 @@ class Guard:
             ("last_scan", "Last completed scan", "clock-outline", None),
             ("sensor_online", "Sensor online", "check-network-outline", None),
             ("baseline", "Baseline status", "shield-check", None),
+            ("deauth_frames", "Deauthentication frames heard", "wifi-off", "total_increasing"),
+            ("frames_dropped", "Frames dropped or unparsed", "alert-circle-outline", "total_increasing"),
+            ("channel_duty_percent", "Time listening per channel", "radar", "measurement"),
+            ("free_heap_bytes", "Sensor free memory", "memory", "measurement"),
+            ("firmware_version", "Sensor firmware", "chip", None),
         ]
-        if self.c5_seen:
-            entities += [
-                ("deauth_frames", "Deauthentication frames heard", "wifi-off", "total_increasing"),
-                ("frames_dropped", "Frames dropped or unparsed", "alert-circle-outline", "total_increasing"),
-                ("channel_duty_percent", "Time listening per channel", "radar", "measurement"),
-                ("free_heap_bytes", "Sensor free memory", "memory", "measurement"),
-                ("firmware_version", "Sensor firmware", "chip", None),
-            ]
         units = {"network_count": "networks", "unknown_count": "APs", "channel_duty_percent": "%",
                  "free_heap_bytes": "B"}
         for key, name, icon, state_class in entities:
@@ -286,7 +275,7 @@ class Guard:
         self.conn.commit()
 
     def _check_scan_stale(self):
-        """Heartbeats arrive but no scan has completed for a while: alive and blind (the draft firmware did this)."""
+        """Heartbeats arrive but no scan has completed for a while: alive and blind."""
         alive = self.last_heartbeat and time.time() - self.last_heartbeat < HEARTBEAT_TIMEOUT
         if alive and time.time() - self.last_scan_time > SCAN_STALE_SECONDS:
             self._event(
@@ -400,7 +389,7 @@ class Guard:
     # --- ESP32-C5 protocol (protocol_version 1: message_type status/telemetry/event/inventory/diagnostic) ---
 
     def _dispatch_c5(self, msg):
-        """Translates the C5 messages into the same state the ESP8266 messages produce. The firmware's own
+        """Handles the sensor's messages (protocol_version 1). The firmware's own
         timestamp is uptime-based, so every time shown or stored here is the receive time."""
         if to_int(msg.get("protocol_version"), 0) != C5_PROTOCOL_VERSION:
             if not self.warned_protocol:
@@ -408,9 +397,6 @@ class Guard:
                 log.warning("Ignoring messages with protocol_version %r (supported: %s)",
                             clean(msg.get("protocol_version"), 12), C5_PROTOCOL_VERSION)
             return
-        if not self.c5_seen:
-            self.c5_seen = True
-            self.republish.set()   # the extra C5 entities are announced once the board is known
         self.last_heartbeat = time.time()
         kind = msg.get("message_type")
         c5 = self.c5
@@ -527,30 +513,9 @@ class Guard:
     def _dispatch(self, msg):
         if "message_type" in msg:
             self._dispatch_c5(msg)
-            return
-        kind = msg.get("type")
-        if kind == "heartbeat":
-            self.last_heartbeat = time.time()
-            self._publish_state()
-        elif kind == "boot":
-            log.info("Sensor boot: %s", {k: clean(v, 40) for k, v in msg.items()})
-            self.last_heartbeat = time.time()
-        elif kind == "observation":
-            self.last_heartbeat = time.time()
-            self.handle_observation(msg)
-        elif kind == "scan_complete":
-            self.last_heartbeat = time.time()
-            self.last_scan = utc_now()
-            self.last_scan_time = time.time()
-            self.network_count = to_int(msg.get("network_count", 0), 0)
-            self._publish_state()
-            log.info("Scan %s complete: %s APs", clean(msg.get("scan_id"), 12), self.network_count)
-        elif kind == "error":
-            message = clean(msg.get("message", "unknown"), 60)
-            self._event(
-                f"firmware_error:{message}", "warning",
-                f"ESP8266 firmware reported: {message}",
-            )
+        else:
+            self.bad_lines += 1
+            log.debug("Ignoring a message without message_type: %r", str(msg)[:120])
 
     def _publish_state(self):
         total = self.conn.execute("SELECT COUNT(*) AS n FROM aps").fetchone()["n"]
@@ -570,11 +535,10 @@ class Guard:
             "baseline": "complete" if complete else "learning",
             "last_heartbeat": utc_now() if online else "stale",
         }
-        if self.c5_seen:
-            for key in ("deauth_frames", "frames_dropped", "channel_duty_percent", "free_heap_bytes",
-                        "firmware_version", "table_evictions", "reset_reason", "chip_model"):
-                if key in self.c5:
-                    state[key] = self.c5[key]
+        for key in ("deauth_frames", "frames_dropped", "channel_duty_percent", "free_heap_bytes",
+                    "firmware_version", "table_evictions", "reset_reason", "chip_model"):
+            if key in self.c5:
+                state[key] = self.c5[key]
         publish_json(self.client, f"{self.topic}/state", state, retain=True)
 
     def run(self):
@@ -605,7 +569,7 @@ class Guard:
 def main():
     opts = load_options()
     conn = db_connect()
-    sensor_id = opts.get("sensor_id", "wifi_guard_01")
+    sensor_id = opts.get("sensor_id", "wifi_guard_c5_01")
 
     mqtt_client = mqtt.Client(
         mqtt.CallbackAPIVersion.VERSION2,

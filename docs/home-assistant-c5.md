@@ -1,20 +1,20 @@
-# Wi-Fi Guard C5 in Home Assistant
+# Wi-Fi Guard in Home Assistant
 
-How to connect the ESP32-C5 sensor to the add-on in `ha_addon/wifi_guard/` (version 0.2.0 or newer). The general
-add-on installation steps are in the top-level README; this page covers what is specific to the C5.
+How to install the add-on in `ha_addon/wifi_guard/` (version 0.3.0 or newer) and connect the ESP32-C5 sensor.
 Status: the receiver is tested on a PC (unit tests and a replay of a real board capture). It has **not yet been
 run inside Home Assistant**: treat the first run as a test and read the log.
 
+## Install the add-on (local add-on repository, not a signed image)
+1. Copy the `ha_addon` directory to `/addons/local/wifi_guard_repo` (File editor, Samba or SSH add-on). The directory must contain `repository.yaml`.
+2. In **Settings > Add-ons > Add-on store > menu > Repositories** add or refresh the local repository if your version asks for it.
+3. Install **Wi-Fi Guard Serial Receiver**, then continue below. The add-on asks only for the selected serial device, not raw USB or all UART devices.
+
 ## Before you start
-- **Use a new `sensor_id` and a fresh add-on database for the C5** (for example `wifi_guard_c5_01`). The add-on stores one baseline
-  per database. If an ESP8266 sensor already finished its 48 h baseline there, every access point the C5 hears
-  (it covers 5 GHz and sees far more than the ESP8266) is "new" and raises alerts. An add-on that is installed fresh starts with an empty
-  database; uninstalling the add-on deletes its data.
-- **The baseline learns everything it hears for 48 h**, including neighbours' networks. Start it when nothing odd is going on, and look at the
-  enrolled list afterwards. Do not start it during a suspected incident.
+- **Baseline**: the add-on keeps one baseline per database (`/data`). A fresh install starts learning immediately and treats everything it hears for
+  48 h as trusted, including neighbours' networks. Start it when nothing odd is going on, review the enrolled list afterwards, and do not start it
+  during a suspected incident. Uninstalling the add-on deletes the database; to restart learning, uninstall and install again.
 - **MQTT account**: create a broker user for this add-on. Give it write access to `wifi_guard/<sensor_id>/#` and `homeassistant/sensor/<sensor_id>/#` and read access to
   `homeassistant/status` only. (The ACL rollout on your broker is a separate task.)
-
 ## Connect
 1. Plug the C5 into the machine running Home Assistant with a data-capable USB cable.
 2. In the add-on configuration pick the device. Prefer the `/dev/serial/by-id/...` path (it contains "Espressif" or "USB_JTAG" for the chip's built-in USB);
