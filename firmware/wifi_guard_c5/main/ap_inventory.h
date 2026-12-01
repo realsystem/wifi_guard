@@ -8,7 +8,7 @@
 #include <stdint.h>
 #include "frame_parser.h"
 
-#define WG_AP_MAX 96
+#define WG_AP_MAX 256  // 96 filled up within minutes in a dense neighbourhood (264 evictions in 82 min)
 
 typedef struct {
     bool in_use;
