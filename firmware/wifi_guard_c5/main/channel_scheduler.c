@@ -93,6 +93,7 @@ static void scheduler_task(void *arg)
         }
         cycles++;
         int64_t cycle_ms = now_ms() - cycle_start;
+        wifi_pipeline_report_deauth();
         send_diagnostic(cycles, cycle_ms, (uint32_t)(s_nchan * s_cfg->channel_dwell_ms));
 
         if (now_ms() - last_inventory_ms >= (int64_t)INVENTORY_INTERVAL_S * 1000) {

@@ -24,6 +24,10 @@ ALERT_COOLDOWN = 3600
 CONFIRM_SCANS = 2            # a new BSSID is reported once it has been seen in this many distinct scans
 EVENT_RETENTION_DAYS = 90
 MAX_LINE_BYTES = 4096
+DEAUTH_BURST_COUNT = 10      # unprotected frames from one sender to one receiver within one hop cycle
+DEAUTH_BURST_HIGH_COUNT = 30  # at this size it is no longer plausible as normal rejection traffic
+DEAUTH_BROADCAST_COUNT = 3  # to everyone: a few are already unusual
+DEAUTH_OVERFLOW_COUNT = 20   # frames beyond the sensor's 16 tracked pairs in one cycle
 C5_PROTOCOL_VERSION = 1
 C5_MAX_SIGHTING_AGE_S = 300  # an inventory entry not heard for this long is not a fresh sighting
 BSSID_RE = re.compile(r"^[0-9A-F]{2}(:[0-9A-F]{2}){5}$")
@@ -446,7 +450,56 @@ class Guard:
                 c5["table_evictions"] = to_int(msg.get("evictions"), 0)
                 self._publish_state()
                 log.info("C5 inventory report complete: %s APs", self.network_count)
-        # message_type "event" (wifi.ap.observed/changed) needs no handling: the next inventory report carries the AP.
+        elif kind == "event":
+            # wifi.ap.observed / wifi.ap.changed need no handling: the next inventory report carries the AP.
+            if msg.get("event") == "wifi.deauth.summary":
+                self._handle_deauth_summary(msg)
+            elif msg.get("event") == "wifi.deauth.overflow":
+                self._handle_deauth_overflow(msg)
+
+    def _coverage_note(self):
+        duty = self.c5.get("channel_duty_percent")
+        if not duty:
+            return ""
+        return (f" The sensor listens to each channel only about {duty}% of the time, "
+                "so the real number of frames can be higher.")
+
+    def _handle_deauth_summary(self, msg):
+        """One report per sender/receiver pair and hop cycle (about 24 s). Thresholds judge a single report."""
+        src = str(msg.get("src", "")).upper()
+        dst = str(msg.get("dst", "")).upper()
+        bssid = str(msg.get("bssid", "")).upper()
+        if not (BSSID_RE.match(src) and BSSID_RE.match(dst)):
+            return
+        count = to_int(msg.get("count"), 0)
+        if count <= 0 or msg.get("protected") is True:
+            return   # a protected (802.11w) frame cannot be forged: not evidence of an attack
+        frame = "disassociation" if msg.get("frame") == "disassoc" else "deauthentication"
+        row = self.conn.execute("SELECT ssid, trusted FROM aps WHERE bssid=?", (bssid,)).fetchone()
+        target = ""
+        if row and row["trusted"] == 1:
+            target = f" The network is part of the baseline ({clean(row['ssid']) or '<hidden>'})."
+        channel = to_int(msg.get("channel"), 0)
+        reason = to_int(msg.get("reason"), 0)
+        if dst == "FF:FF:FF:FF:FF:FF" and count >= DEAUTH_BROADCAST_COUNT:
+            self._event(
+                f"deauth_broadcast:{src}", "high",
+                f"{count} unprotected {frame} frames to everyone (broadcast) from {src} in one hop cycle, "
+                f"channel {channel}, reason {reason}.{target}{self._coverage_note()}", bssid)
+        elif count >= DEAUTH_BURST_COUNT:
+            # 10+ is seen from ordinary access points rejecting a client (measured: 15 in one cycle, reason 2)
+            self._event(
+                f"deauth_burst:{src}:{dst}", "high" if count >= DEAUTH_BURST_HIGH_COUNT else "warning",
+                f"{count} unprotected {frame} frames from {src} to {dst} in one hop cycle, "
+                f"channel {channel}, reason {reason}.{target}{self._coverage_note()}", bssid)
+
+    def _handle_deauth_overflow(self, msg):
+        count = to_int(msg.get("count"), 0)
+        if count >= DEAUTH_OVERFLOW_COUNT:
+            self._event(
+                "deauth_flood", "high",
+                f"{count} more deauthentication/disassociation frames from many different senders in one hop "
+                f"cycle: a flood with forged addresses is possible.{self._coverage_note()}")
 
     def _take_wifi_stats(self, wifi):
         if not isinstance(wifi, dict):
