@@ -186,6 +186,26 @@ class ReceiverTest(unittest.TestCase):
         self.feed(self.deauth(50, src="zz"), self.deauth(-5), self.deauth("x"))
         self.assertEqual(self.event_names(), [])
 
+    def test_discovery_payloads_are_well_formed(self):
+        self.feed(json.dumps({"protocol_version": 1, "message_type": "telemetry", "status": "heartbeat",
+                              "uptime_s": 1, "free_heap_bytes": 1000}))
+        self.guard.on_mqtt_connect()   # what paho's on_connect triggers: availability + a republish request
+        self.guard.service_republish()
+        configs = [(t, json.loads(p)) for t, p in self.client.published if t.startswith("homeassistant/sensor/")]
+        self.assertEqual(len(configs), 10)
+        ids = [c["unique_id"] for _, c in configs]
+        self.assertEqual(len(ids), len(set(ids)))
+        state_topic = self.guard.topic + "/state"
+        for topic, c in configs:
+            self.assertTrue(topic.endswith("/config"))
+            for key in ("name", "unique_id", "state_topic", "value_template", "availability_topic", "device"):
+                self.assertIn(key, c)
+            self.assertEqual(c["state_topic"], state_topic)
+            self.assertEqual(c["device"]["identifiers"], ["t"])
+            self.assertEqual(c["device"]["model"], "ESP32-C5 passive Wi-Fi sensor")
+        retained = [t for t, _ in self.client.published]
+        self.assertIn(self.guard.availability_topic, retained)
+
     def test_hostile_input_does_not_raise(self):
         self.feed("{", "[]", "null", json.dumps({"message_type": 5, "protocol_version": 1}),
                   json.dumps({"protocol_version": 1, "message_type": "inventory", "inventory": "ap", "bssid": 7}),
