@@ -6,12 +6,14 @@ import json
 import os
 import sys
 import tempfile
+import time
 import types
 import unittest
 
 for name in ("serial", "paho", "paho.mqtt", "paho.mqtt.client"):
     sys.modules[name] = types.ModuleType(name)
 sys.modules["serial"].SerialException = OSError
+sys.modules["serial"].Serial = None   # replaced per test
 sys.modules["paho.mqtt.client"].CallbackAPIVersion = types.SimpleNamespace(VERSION2=2)
 sys.modules["paho.mqtt.client"].Client = object
 
@@ -225,6 +227,38 @@ class ReceiverTest(unittest.TestCase):
         self.feed(inv("AA:BB:CC:00:00:31", ssid="Before"), inv_end(1))
         self.feed(inv("AA:BB:CC:00:00:31", ssid="After"), inv_end(1))
         self.assertEqual(len([e for e in self.event_names() if e.startswith("ssid_change")]), 1)
+
+    def test_silent_serial_port_is_reopened(self):
+        opens = []
+
+        class SilentPort:
+            def __init__(self, *a, **k):
+                opens.append(1)
+            def __enter__(self):
+                return self
+            def __exit__(self, *a):
+                return False
+            def readline(self, n=-1):
+                time.sleep(0.01)
+                return b""
+
+        class FakeStop:   # stands in for the module's threading.Event: stops after three opens, never really waits
+            def is_set(self):
+                return len(opens) >= 3
+            def wait(self, t=None):
+                time.sleep(0.005)
+                return self.is_set()
+            def set(self):
+                pass
+
+        saved = (receiver.serial.Serial, receiver.stop_event, receiver.SERIAL_SILENCE_SECONDS)
+        receiver.serial.Serial, receiver.stop_event, receiver.SERIAL_SILENCE_SECONDS = SilentPort, FakeStop(), 0.05
+        try:
+            self.guard.opts["device"] = "COM_TEST"
+            self.guard.run()
+        finally:
+            receiver.serial.Serial, receiver.stop_event, receiver.SERIAL_SILENCE_SECONDS = saved
+        self.assertEqual(len(opens), 3)
 
     def test_hostile_input_does_not_raise(self):
         self.feed("{", "[]", "null", json.dumps({"message_type": 5, "protocol_version": 1}),

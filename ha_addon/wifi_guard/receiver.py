@@ -25,6 +25,7 @@ ALERT_COOLDOWN = 3600
 CONFIRM_SCANS = 2            # a new BSSID is reported once it has been seen in this many distinct scans
 EVENT_RETENTION_DAYS = 90
 MAX_LINE_BYTES = 4096
+SERIAL_SILENCE_SECONDS = 90  # the sensor reports every 30 s (heartbeat) and every 24 s (coverage)
 DEAUTH_BURST_COUNT = 10      # unprotected frames from one sender to one receiver within one hop cycle
 DEAUTH_BURST_HIGH_COUNT = 30  # at this size it is no longer plausible as normal rejection traffic
 DEAUTH_BROADCAST_COUNT = 3  # to everyone: a few are already unusual
@@ -576,16 +577,26 @@ class Guard:
                 log.info("Opening serial device %s at %s baud", device, baud)
                 with serial.Serial(device, baudrate=baud, timeout=1) as ser:
                     log.info("Serial connected: %s", device)
+                    last_rx = time.time()
                     while not stop_event.is_set():
                         raw = ser.readline(MAX_LINE_BYTES)
                         if raw:
+                            last_rx = time.time()
                             self.handle_line(raw.decode("utf-8", errors="replace").strip())
+                        elif time.time() - last_rx > SERIAL_SILENCE_SECONDS:
+                            # the sensor sends something every 30 s: a port that stays silent is a dead handle (seen after
+                            # a USB replug, when the port was opened while Windows was still re-enumerating it)
+                            log.warning("No data from %s for %s s: closing and reopening the port",
+                                        device, SERIAL_SILENCE_SECONDS)
+                            self._publish_state()
+                            break
                         if self.last_heartbeat and time.time() - self.last_heartbeat >= HEARTBEAT_TIMEOUT:
                             self._publish_state()
                         self.baseline_complete()
                         self._check_scan_stale()
                         self._prune()
                         self.service_republish()
+                stop_event.wait(2)   # also the pause before reopening after a silent port
             except (serial.SerialException, OSError) as exc:
                 log.error("Serial unavailable: %s; retrying in 5 seconds", exc)
                 self._publish_state()
