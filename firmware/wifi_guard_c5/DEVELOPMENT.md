@@ -17,12 +17,20 @@ Design base: the owner's implementation prompt (phases 0-7). The security observ
 | 0 Inspection | Done |
 | 1 Foundation | Done, verified on hardware (merged, PR #1) |
 | 2 Wi-Fi inventory | **Built and verified on hardware 2026-11-29; host tests pass in CI (106 checks, ASan + UBSan)** (PR #2) |
-| 3 HA integration | **Receiver extended and tested on host (9 tests + replay of a real capture); not yet run inside Home Assistant** |
-| 4 Security detection | **Deauth/disassoc detection built and run on the board (10 min, real traffic); rogue-AP checks reuse the add-on's baseline events; client observation not started** |
-| 5 BLE | Not started |
-| 6 MQTT | Not started (to be pulled forward) |
-| 7 Hardening | Not started |
+| 3 HA integration | Receiver tested on a PC (17 tests, replay of a real capture); **not yet run inside Home Assistant** |
+| 4 Security detection | Deauth/disassoc detection built, run on the board; rogue-AP checks come from the add-on's baseline events. Per-client tracking deliberately not built (see Scope decisions) |
+| 5 BLE | **Not built** (see Scope decisions) |
+| 6 MQTT from the board | **Not built** (see Scope decisions). MQTT is published by the add-on |
+| 7 Hardening | Serial configuration (GET/SET/SAVE/RESET/REBOOT) built and verified on the board, persistence across reboot verified. 24 h soak, Home Assistant run and USB replug tests still open |
 
+## Scope decisions (2026-12-01, made while finishing the C5-only repository: owner to confirm or reverse)
+- **No MQTT from the board.** The board must not associate with a network: while associated the radio stays on the access point's channel, so hopping
+  and therefore monitoring stop, and "never connects" is a safety rule of this project. The add-on already publishes to MQTT. This replaces the earlier
+  decision to enable MQTT early; a second, separate board (or Ethernet) would be needed for it.
+- **No BLE.** Wi-Fi, BLE and 802.15.4 share one radio path: BLE scanning would cut the already small listening share (about 8 % per channel) and does
+  not help protect the Wi-Fi network. Recommendation: a second board if BLE awareness is ever wanted.
+- **No per-client tracking.** Probe and association requests are only counted (`wifi` counters). Client MAC addresses are randomised by modern phones, and
+  storing them would track people in the house and neighbours without helping detection.
 ### Phase 2: what exists
 - `frame_parser` (pure C, no ESP-IDF): management header, beacon/probe response (SSID, channel from DS/HT elements, RSN/WPA security,
   PMF flags), probe request, association/reassociation request, deauth/disassoc. Strict mode and a lenient mode for cut-off copies
@@ -63,7 +71,7 @@ Design base: the owner's implementation prompt (phases 0-7). The security observ
 
 ### Not verified yet
 - Host unit tests cover only the parser. They have not run on the dev PC (no compiler); they run in GitHub Actions. Not covered by any test: `ap_inventory`, the pipeline, the scheduler (hardware-checked only).
-- Config save/load across reboot, config reset, NVS-corrupt fallback.
+- NVS-corrupt fallback. (Save/load across reboot and reset to defaults: verified on the board 2026-12-01 through the serial commands.)
 - Long-run stability (design asks for 24 h), USB unplug/replug behaviour, behaviour with a very busy RF environment (queue drops).
 - Real 802.11w deauth, association and probe-request traffic parsing on live air (the counters exist; only beacons and probe responses were seen).
 
@@ -79,7 +87,7 @@ Design base: the owner's implementation prompt (phases 0-7). The security observ
    (`.github/workflows/host-tests.yml`: gcc, AddressSanitizer + UBSan, then `check_passive.py`): 106 checks, 0 failed on PR #2.
    `ap_inventory.c` is also pure C and should get host tests next (eviction, hidden-SSID handling, change detection).
 2. `timestamp` is the chip's retained RTC time, not wall-clock UTC. Phase 3: the add-on stamps receive time, or add time sync.
-3. No serial input path yet: GET/SET/SAVE/RESET configuration over serial (design section 8) is not implemented; `config_manager` has the functions.
+3. Serial configuration exists (docs/serial-protocol.md). The first command after opening the port can be lost because opening the port resets the board: wait about 5 s.
 4. Hop timing means any one channel is heard only 2 s of every 24 s. Short events (a deauth burst of a few frames) can be missed entirely.
    Phase 4 must report the coverage fraction next to any "no deauth seen" statement.
 5. 5 GHz channel list and the US country code are assumptions, not confirmed with the owner.

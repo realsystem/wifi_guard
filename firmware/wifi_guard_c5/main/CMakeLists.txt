@@ -2,6 +2,9 @@ idf_component_register(
     SRCS
         "app_main.c"
         "config_manager.c"
+        "config_validate.c"
+        "config_cmd.c"
+        "serial_commands.c"
         "transport_usb.c"
         "health_monitor.c"
         "frame_parser.c"
@@ -23,4 +26,5 @@ idf_component_register(
         esp_event
         esp_netif
         freertos
+        esp_driver_usb_serial_jtag
 )

@@ -11,6 +11,7 @@
 #include "channel_scheduler.h"
 #include "config_manager.h"
 #include "health_monitor.h"
+#include "serial_commands.h"
 #include "transport_usb.h"
 #include "wifi_monitor.h"
 
@@ -43,6 +44,7 @@ void app_main(void)
     ESP_LOGI(TAG, "device_id=%s heartbeat_seconds=%u", s_config.device_id, s_config.heartbeat_seconds);
 
     health_monitor_start(&s_config);
+    serial_commands_start(&s_config);
 
     if (s_config.wifi_enabled) {
         // Receive-only: wifi_monitor never connects, scans actively or transmits (see wifi_monitor.h).

@@ -20,14 +20,15 @@ over USB to a Home Assistant add-on, which keeps an inventory of nearby access p
 - `firmware/wifi_guard_c5/`: ESP-IDF firmware, host tests, `DEVELOPMENT.md` (status, measurements, open problems). Start there.
 - `ha_addon/wifi_guard/`: the Home Assistant add-on (Python receiver, SQLite inventory, MQTT discovery) and its tests.
 - `ha_addon/repository.yaml`: makes `ha_addon/` a local add-on repository.
+- `docs/serial-protocol.md`: the USB messages and configuration commands.
 - `docs/home-assistant-c5.md`: connecting the board to Home Assistant, and a first-run checklist.
 - `.github/workflows/host-tests.yml`: the tests that run on every push (parser, deauth counter, add-on, passive-only check).
 
 The earlier ESP8266 version of this project was removed. It is in the git history before the "C5 only" change.
 
 ## Status
-Built and run on a real board: Wi-Fi inventory, deauth detection, USB protocol. Tested on a PC: the add-on. **Not yet run inside Home Assistant.**
-Not built: Bluetooth, direct MQTT from the board, client observation, serial configuration commands, a 24 hour soak test.
+Built and run on a real board: Wi-Fi inventory, deauth detection, USB protocol, serial configuration (`docs/serial-protocol.md`). Tested on a PC: the add-on. **Not yet run inside Home Assistant.**
+Deliberately not built: Bluetooth, MQTT from the board itself, per-client tracking (reasons in `firmware/wifi_guard_c5/DEVELOPMENT.md`). Still open: a 24 hour soak test.
 See `firmware/wifi_guard_c5/DEVELOPMENT.md` for the full list.
 
 ## Privacy
