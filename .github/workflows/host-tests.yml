@@ -34,6 +34,12 @@ jobs:
           gcc -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -fno-sanitize-recover=all \
             -Imain test/test_deauth_tracker.c main/deauth_tracker.c -o test_deauth_tracker
           ./test_deauth_tracker
+      - name: Config command tests
+        working-directory: firmware/wifi_guard_c5
+        run: |
+          gcc -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -fno-sanitize-recover=all \
+            -Imain test/test_config_cmd.c main/config_cmd.c main/config_validate.c -o test_config_cmd
+          ./test_config_cmd
       - name: Add-on receiver tests
         working-directory: ha_addon/wifi_guard
         run: python3 test_receiver.py
