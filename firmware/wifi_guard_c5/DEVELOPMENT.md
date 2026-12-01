@@ -17,7 +17,7 @@ Design base: the owner's implementation prompt (phases 0-7). The security observ
 | 0 Inspection | Done |
 | 1 Foundation | Done, verified on hardware (merged, PR #1) |
 | 2 Wi-Fi inventory | **Built and verified on hardware 2026-11-29; host tests pass in CI (106 checks, ASan + UBSan)** (PR #2) |
-| 3 HA integration | Not started |
+| 3 HA integration | **Receiver extended and tested on host (9 tests + replay of a real capture); not yet run inside Home Assistant** |
 | 4 Security detection | Not started |
 | 5 BLE | Not started |
 | 6 MQTT | Not started (to be pulled forward) |

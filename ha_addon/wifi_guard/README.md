@@ -22,6 +22,15 @@ The add-on stores its SQLite database in `/data/wifi_guard.sqlite3`.
 - `sensor.wifi_guard_sensor_online`
 - `sensor.wifi_guard_baseline`
 
+When an ESP32-C5 sensor is connected (messages with `protocol_version` 1, see
+`firmware/wifi_guard_c5/`), five more entities appear: `deauth_frames` (heard since the sensor booted),
+`frames_dropped`, `channel_duty_percent` (share of time the radio listens to any one channel, about 8 %
+with the default hop plan: read it next to any "nothing seen" result), `free_heap_bytes`, `firmware_version`.
+ESP8266 and ESP32-C5 messages are told apart per line; use one sensor per add-on instance.
+The C5 reports its inventory every 60 s; each report counts as one scan for the "seen in N scans" rule,
+and entries not heard for 5 minutes are not counted as sightings. Times are receive times (the
+firmware's timestamp is its uptime).
+
 Entity IDs may be adjusted by Home Assistant if names conflict.
 
 Events are published to `wifi_guard/<sensor_id>/events` as JSON.

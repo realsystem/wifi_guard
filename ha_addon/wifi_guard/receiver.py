@@ -24,6 +24,8 @@ ALERT_COOLDOWN = 3600
 CONFIRM_SCANS = 2            # a new BSSID is reported once it has been seen in this many distinct scans
 EVENT_RETENTION_DAYS = 90
 MAX_LINE_BYTES = 4096
+C5_PROTOCOL_VERSION = 1
+C5_MAX_SIGHTING_AGE_S = 300  # an inventory entry not heard for this long is not a fresh sighting
 BSSID_RE = re.compile(r"^[0-9A-F]{2}(:[0-9A-F]{2}){5}$")
 
 logging.basicConfig(
@@ -135,6 +137,10 @@ class Guard:
         self.network_count = 0
         self.bad_lines = 0
         self.baseline_hours = max(1, min(720, to_int(opts.get("baseline_hours", 48), 48)))
+        self.c5_seen = False
+        self.c5 = {}                       # latest values reported by an ESP32-C5 (published as extra entities)
+        self.inv_seq = int(time.time())    # one id per inventory report, so "seen in N scans" counts reports
+        self.warned_protocol = False
         self.cooldowns = {}
         self.last_prune = 0
         self.republish = threading.Event()   # set by the MQTT thread, served by the main thread (SQLite is single-thread)
@@ -202,7 +208,7 @@ class Guard:
             "identifiers": [self.sensor_id],
             "name": "Wi-Fi Guard",
             "manufacturer": "DIY",
-            "model": "ESP8266 passive Wi-Fi sensor",
+            "model": "ESP32-C5 passive Wi-Fi sensor" if self.c5_seen else "ESP8266 passive Wi-Fi sensor",
         }
         entities = [
             ("network_count", "Networks observed", "wifi", "measurement"),
@@ -211,12 +217,22 @@ class Guard:
             ("sensor_online", "Sensor online", "check-network-outline", None),
             ("baseline", "Baseline status", "shield-check", None),
         ]
+        if self.c5_seen:
+            entities += [
+                ("deauth_frames", "Deauthentication frames heard", "wifi-off", "total_increasing"),
+                ("frames_dropped", "Frames dropped or unparsed", "alert-circle-outline", "total_increasing"),
+                ("channel_duty_percent", "Time listening per channel", "radar", "measurement"),
+                ("free_heap_bytes", "Sensor free memory", "memory", "measurement"),
+                ("firmware_version", "Sensor firmware", "chip", None),
+            ]
+        units = {"network_count": "networks", "unknown_count": "APs", "channel_duty_percent": "%",
+                 "free_heap_bytes": "B"}
         for key, name, icon, state_class in entities:
             config = {
                 "name": name,
                 "unique_id": f"{self.sensor_id}_{key}",
                 "state_topic": f"{self.topic}/state",
-                "value_template": "{{ value_json." + key + " }}",
+                "value_template": "{{ value_json." + key + " | default('unknown') }}",
                 "json_attributes_topic": f"{self.topic}/state",
                 "availability_topic": self.availability_topic,
                 "payload_available": "online",
@@ -226,8 +242,8 @@ class Guard:
             }
             if state_class:
                 config["state_class"] = state_class
-            if key in ("network_count", "unknown_count"):
-                config["unit_of_measurement"] = "networks" if key == "network_count" else "APs"
+            if key in units:
+                config["unit_of_measurement"] = units[key]
             publish_json(self.client, f"homeassistant/sensor/{self.sensor_id}/{key}/config",
                          config, retain=True)
         # Events are published separately for automation and audit history.
@@ -377,7 +393,88 @@ class Guard:
             log.warning("Ignored a line that could not be processed (%s: %s): %r",
                         type(exc).__name__, exc, line[:120])
 
+    # --- ESP32-C5 protocol (protocol_version 1: message_type status/telemetry/event/inventory/diagnostic) ---
+
+    def _dispatch_c5(self, msg):
+        """Translates the C5 messages into the same state the ESP8266 messages produce. The firmware's own
+        timestamp is uptime-based, so every time shown or stored here is the receive time."""
+        if to_int(msg.get("protocol_version"), 0) != C5_PROTOCOL_VERSION:
+            if not self.warned_protocol:
+                self.warned_protocol = True
+                log.warning("Ignoring messages with protocol_version %r (supported: %s)",
+                            clean(msg.get("protocol_version"), 12), C5_PROTOCOL_VERSION)
+            return
+        if not self.c5_seen:
+            self.c5_seen = True
+            self.republish.set()   # the extra C5 entities are announced once the board is known
+        self.last_heartbeat = time.time()
+        kind = msg.get("message_type")
+        c5 = self.c5
+        if kind == "status":
+            status = msg.get("status")
+            if status == "boot":
+                for key in ("firmware_version", "chip_model", "reset_reason"):
+                    c5[key] = clean(msg.get(key, ""), 40)
+                log.info("C5 boot: %s", {k: clean(v, 40) for k, v in msg.items()
+                                         if k in ("device_id", "firmware_version", "chip_model", "reset_reason")})
+                self.republish.set()
+            elif status == "error":
+                err = clean(msg.get("error", "unknown"), 60)
+                self._event(f"firmware_error:{err}", "warning",
+                            f"ESP32-C5 firmware reported: {err} ({clean(msg.get('detail', ''), 40)})")
+        elif kind == "telemetry":
+            c5["free_heap_bytes"] = to_int(msg.get("free_heap_bytes"), 0)
+            c5["uptime_s"] = to_int(msg.get("uptime_s"), 0)
+            self._take_wifi_stats(msg.get("wifi"))
+            self._publish_state()
+        elif kind == "diagnostic":
+            if msg.get("diagnostic") == "wifi_coverage":
+                cycle = to_int(msg.get("expected_cycle_ms"), 0)
+                dwell = to_int(msg.get("dwell_ms_config"), 0)
+                # share of the time the radio listens to any one channel: what a "nothing seen" statement is worth
+                c5["channel_duty_percent"] = round(100.0 * dwell / cycle, 1) if cycle > 0 else 0
+                self._take_wifi_stats(msg.get("wifi"))
+        elif kind == "inventory":
+            what = msg.get("inventory")
+            if what == "ap":
+                self._handle_c5_inventory_row(msg)
+            elif what == "ap_end":
+                self.inv_seq += 1
+                self.last_scan = utc_now()
+                self.last_scan_time = time.time()
+                self.network_count = to_int(msg.get("ap_count"), 0)
+                c5["table_evictions"] = to_int(msg.get("evictions"), 0)
+                self._publish_state()
+                log.info("C5 inventory report complete: %s APs", self.network_count)
+        # message_type "event" (wifi.ap.observed/changed) needs no handling: the next inventory report carries the AP.
+
+    def _take_wifi_stats(self, wifi):
+        if not isinstance(wifi, dict):
+            return
+        self.c5["frames_seen"] = to_int(wifi.get("frames_seen"), 0)
+        self.c5["deauth_frames"] = to_int(wifi.get("deauth"), 0)
+        self.c5["frames_dropped"] = (to_int(wifi.get("dropped_queue_full"), 0)
+                                     + to_int(wifi.get("dropped_bad"), 0)
+                                     + to_int(wifi.get("parse_errors"), 0))
+
+    def _handle_c5_inventory_row(self, msg):
+        # The firmware keeps entries after the AP went quiet: only entries heard recently count as a sighting.
+        if to_int(msg.get("last_seen_age_s"), 10**9) > C5_MAX_SIGHTING_AGE_S:
+            return
+        self.handle_observation({
+            "bssid": msg.get("bssid", ""),
+            "ssid": msg.get("ssid", ""),
+            "auth": msg.get("security", "UNKNOWN"),
+            "channel": msg.get("channel", 0),
+            "rssi": msg.get("rssi", -127),
+            "hidden": msg.get("ssid_hidden") is True,
+            "scan_id": self.inv_seq,
+        })
+
     def _dispatch(self, msg):
+        if "message_type" in msg:
+            self._dispatch_c5(msg)
+            return
         kind = msg.get("type")
         if kind == "heartbeat":
             self.last_heartbeat = time.time()
@@ -420,6 +517,11 @@ class Guard:
             "baseline": "complete" if complete else "learning",
             "last_heartbeat": utc_now() if online else "stale",
         }
+        if self.c5_seen:
+            for key in ("deauth_frames", "frames_dropped", "channel_duty_percent", "free_heap_bytes",
+                        "firmware_version", "table_evictions", "reset_reason", "chip_model"):
+                if key in self.c5:
+                    state[key] = self.c5[key]
         publish_json(self.client, f"{self.topic}/state", state, retain=True)
 
     def run(self):
