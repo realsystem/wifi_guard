@@ -216,6 +216,16 @@ class ReceiverTest(unittest.TestCase):
         self.assertIn("40 unprotected", state["last_alert"])
         self.assertLessEqual(len(state["last_alert"]), 240)
 
+    def test_hidden_network_revealing_its_name_is_not_a_change(self):
+        self.feed(inv("AA:BB:CC:00:00:30", hidden=True), inv_end(1))
+        self.feed(inv("AA:BB:CC:00:00:30", ssid="Revealed"), inv_end(1))
+        self.assertEqual([e for e in self.event_names() if e.startswith("ssid_change")], [])
+
+    def test_renamed_network_is_a_change(self):
+        self.feed(inv("AA:BB:CC:00:00:31", ssid="Before"), inv_end(1))
+        self.feed(inv("AA:BB:CC:00:00:31", ssid="After"), inv_end(1))
+        self.assertEqual(len([e for e in self.event_names() if e.startswith("ssid_change")]), 1)
+
     def test_hostile_input_does_not_raise(self):
         self.feed("{", "[]", "null", json.dumps({"message_type": 5, "protocol_version": 1}),
                   json.dumps({"protocol_version": 1, "message_type": "inventory", "inventory": "ap", "bssid": 7}),

@@ -4,3 +4,9 @@ sdkconfig.old
 # original flash image of the review board: may hold stored Wi-Fi credentials
 review/board_backup/
 __pycache__/
+
+# secrets: never commit (MQTT login, add-on options with a password)
+.env
+.env.*
+!.env.example
+options.json
