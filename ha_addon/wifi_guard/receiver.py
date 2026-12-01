@@ -15,8 +15,9 @@ from datetime import datetime, timedelta, timezone
 import serial
 import paho.mqtt.client as mqtt
 
-OPTIONS_PATH = "/data/options.json"
-DB_PATH = "/data/wifi_guard.sqlite3"
+# the add-on supervisor provides these paths; WG_OPTIONS_PATH / WG_DB_PATH let the same program run on a PC instead
+OPTIONS_PATH = os.environ.get("WG_OPTIONS_PATH", "/data/options.json")
+DB_PATH = os.environ.get("WG_DB_PATH", "/data/wifi_guard.sqlite3")
 BASE = "wifi_guard"
 HEARTBEAT_TIMEOUT = 75
 SCAN_STALE_SECONDS = 150     # heartbeats keep coming but no scan completed: the sensor is alive and blind
@@ -323,7 +324,7 @@ class Guard:
             )
             trusted = 1 if learning else 0
             if learning:
-                log.info("Baseline AP enrolled: %r (%s)", shown or "<hidden>", bssid)
+                log.debug("Baseline AP enrolled: %r (%s)", shown or "<hidden>", bssid)  # neighbours' names: not in the normal log
         else:
             sightings = old["sightings"] + (1 if old["last_scan_id"] != scan_id else 0)
             trusted = old["trusted"]

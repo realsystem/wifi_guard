@@ -52,3 +52,11 @@ It expects the default `sensor_id` (`wifi_guard_c5_01`): the entities are `senso
 - Diagnostics (free memory, firmware, listening share, dropped frames) are marked as diagnostic entities and have no long-term statistics.
 - SQLite uses a 256 KiB cache. Events older than 90 days are removed.
 - MQTT messages are tiny: one state message (a few hundred bytes) every 30 s and when an alert happens, plus 13 retained discovery messages.
+
+## Running on a PC instead of the add-on
+The same program runs on any always-on PC; the board then stays plugged into that PC, and only MQTT messages reach Home Assistant (no add-on, no extra memory on the Home Assistant machine).
+1. `pip install -r ha_addon/wifi_guard/requirements.txt`
+2. Copy `ha_addon/wifi_guard/options.example.json` to `%USERPROFILE%\wifi_guard\options.json` and fill in the serial port, the broker address and an MQTT login (never commit that file).
+3. Run `ha_addon/wifi_guard/run_on_pc.ps1`. The database is next to the options file.
+The dashboard and entities are identical. If the PC is off, the entities become unavailable (the broker publishes the sensor's last will), so a stopped PC is visible, not silent.
+Moving to the add-on later: use the same `sensor_id` and the entities keep their history; the baseline database does not move (it starts learning again).
