@@ -1,6 +1,6 @@
-﻿# UNODE Wi-Fi Guard C5: development log
+# UNODE Wi-Fi Guard C5: development log
 
-Passive-only wireless security observation on the ESP32-C5, next generation of the ESP8266 `wifi_guard`.
+Passive-only wireless security observation on the ESP32-C5, this repository's only sensor (the ESP8266 version was removed).
 Design base: the owner's implementation prompt (phases 0-7). The security observation subsystem never transmits.
 
 ## Owner decisions (2026-11-29)
@@ -82,7 +82,7 @@ Design base: the owner's implementation prompt (phases 0-7). The security observ
 3. No serial input path yet: GET/SET/SAVE/RESET configuration over serial (design section 8) is not implemented; `config_manager` has the functions.
 4. Hop timing means any one channel is heard only 2 s of every 24 s. Short events (a deauth burst of a few frames) can be missed entirely.
    Phase 4 must report the coverage fraction next to any "no deauth seen" statement.
-5. 5 GHz channel list and the US country code are assumptions (the existing project reports a US location); confirm.
+5. 5 GHz channel list and the US country code are assumptions, not confirmed with the owner.
 6. MQTT credentials for a direct-from-device mode need a broker user and the ACL rollout that is still pending for the UNODE nodes.
 7. `PROJECT_VER` is set by hand in `CMakeLists.txt`.
 8. Neighbouring networks' names and BSSIDs appear in captures. Never commit capture files or paste them into issues.

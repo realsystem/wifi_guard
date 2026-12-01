@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for the receiver's ESP32-C5 protocol handling and for ESP8266 compatibility.
+"""Tests for the receiver (ESP32-C5 protocol, baseline, deauth detection, MQTT discovery).
 Synthetic messages only. serial and paho are stubbed, so this runs anywhere: python test_receiver.py"""
 
 import json
@@ -106,7 +106,6 @@ class ReceiverTest(unittest.TestCase):
         bad["protocol_version"] = 2
         self.feed(json.dumps(bad))
         self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM aps").fetchone()[0], 0)
-        self.assertFalse(self.guard.c5_seen)
 
     def test_c5_entities_and_state(self):
         self.feed(json.dumps({"protocol_version": 1, "message_type": "status", "status": "boot",
@@ -128,14 +127,11 @@ class ReceiverTest(unittest.TestCase):
         self.assertIn("deauth_frames", keys)
         self.assertIn("firmware_version", keys)
 
-    def test_esp8266_messages_still_work_and_add_no_c5_entities(self):
+    def test_message_without_message_type_is_ignored(self):
         self.feed(json.dumps({"type": "observation", "bssid": "AA:BB:CC:00:00:08", "ssid": "Old", "auth": "WPA2",
                               "channel": 1, "rssi": -50, "scan_id": 1}))
-        self.feed(json.dumps({"type": "scan_complete", "scan_id": 1, "network_count": 1}))
-        self.guard.service_republish()
-        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM aps").fetchone()[0], 1)
-        self.assertFalse(self.guard.c5_seen)
-        self.assertNotIn("deauth_frames", " ".join(t for t, _ in self.client.published))
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM aps").fetchone()[0], 0)
+        self.assertEqual(self.guard.bad_lines, 1)
 
     def deauth(self, count, src="AA:BB:CC:00:00:10", dst="AA:BB:CC:00:00:11", bssid="AA:BB:CC:00:00:10",
                protected=False, frame="deauth"):
