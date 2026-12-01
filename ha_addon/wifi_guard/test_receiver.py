@@ -137,6 +137,55 @@ class ReceiverTest(unittest.TestCase):
         self.assertFalse(self.guard.c5_seen)
         self.assertNotIn("deauth_frames", " ".join(t for t, _ in self.client.published))
 
+    def deauth(self, count, src="AA:BB:CC:00:00:10", dst="AA:BB:CC:00:00:11", bssid="AA:BB:CC:00:00:10",
+               protected=False, frame="deauth"):
+        return json.dumps({"protocol_version": 1, "message_type": "event", "event": "wifi.deauth.summary",
+                           "frame": frame, "src": src, "dst": dst, "bssid": bssid, "count": count,
+                           "reason": 7, "channel": 36, "protected": protected})
+
+    def event_names(self):
+        return [e["event"] for e in self.client.topics("/events")]
+
+    def test_deauth_burst_threshold(self):
+        self.feed(self.deauth(9))
+        self.assertEqual(self.event_names(), [])
+        self.feed(self.deauth(10))
+        self.assertEqual(self.event_names(), ["deauth_burst:AA:BB:CC:00:00:10:AA:BB:CC:00:00:11"])
+        self.assertEqual(self.client.topics("/events")[0]["severity"], "warning")
+
+    def test_deauth_burst_is_high_when_large(self):
+        self.feed(self.deauth(30))
+        self.assertEqual(self.client.topics("/events")[0]["severity"], "high")
+
+    def test_deauth_broadcast_and_coverage_note(self):
+        self.guard.c5["channel_duty_percent"] = 8.3
+        self.feed(self.deauth(3, dst="FF:FF:FF:FF:FF:FF"))
+        ev = self.client.topics("/events")
+        self.assertEqual([e["event"] for e in ev], ["deauth_broadcast:AA:BB:CC:00:00:10"])
+        self.assertIn("8.3%", ev[0]["message"])
+
+    def test_protected_deauth_is_not_an_attack_signal(self):
+        self.feed(self.deauth(500, protected=True))
+        self.assertEqual(self.event_names(), [])
+
+    def test_deauth_of_baseline_ap_is_named(self):
+        self.feed(inv("AA:BB:CC:00:00:10", ssid="Home"), inv_end(1))
+        self.finish_baseline()
+        self.feed(self.deauth(12))
+        self.assertIn("Home", self.client.topics("/events")[0]["message"])
+
+    def test_deauth_overflow_flood(self):
+        over = lambda n: json.dumps({"protocol_version": 1, "message_type": "event",
+                                     "event": "wifi.deauth.overflow", "count": n})
+        self.feed(over(19))
+        self.assertEqual(self.event_names(), [])
+        self.feed(over(20))
+        self.assertEqual(self.event_names(), ["deauth_flood"])
+
+    def test_bad_deauth_summaries_are_ignored(self):
+        self.feed(self.deauth(50, src="zz"), self.deauth(-5), self.deauth("x"))
+        self.assertEqual(self.event_names(), [])
+
     def test_hostile_input_does_not_raise(self):
         self.feed("{", "[]", "null", json.dumps({"message_type": 5, "protocol_version": 1}),
                   json.dumps({"protocol_version": 1, "message_type": "inventory", "inventory": "ap", "bssid": 7}),

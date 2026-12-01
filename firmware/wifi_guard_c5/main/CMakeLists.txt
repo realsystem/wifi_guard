@@ -5,6 +5,7 @@ idf_component_register(
         "transport_usb.c"
         "health_monitor.c"
         "frame_parser.c"
+        "deauth_tracker.c"
         "ap_inventory.c"
         "wifi_monitor.c"
         "wifi_pipeline.c"

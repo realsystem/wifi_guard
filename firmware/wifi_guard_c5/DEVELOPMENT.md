@@ -18,7 +18,7 @@ Design base: the owner's implementation prompt (phases 0-7). The security observ
 | 1 Foundation | Done, verified on hardware (merged, PR #1) |
 | 2 Wi-Fi inventory | **Built and verified on hardware 2026-11-29; host tests pass in CI (106 checks, ASan + UBSan)** (PR #2) |
 | 3 HA integration | **Receiver extended and tested on host (9 tests + replay of a real capture); not yet run inside Home Assistant** |
-| 4 Security detection | Not started |
+| 4 Security detection | **Deauth/disassoc detection built and run on the board (10 min, real traffic); rogue-AP checks reuse the add-on's baseline events; client observation not started** |
 | 5 BLE | Not started |
 | 6 MQTT | Not started (to be pulled forward) |
 | 7 Hardening | Not started |
@@ -47,6 +47,19 @@ Design base: the owner's implementation prompt (phases 0-7). The security observ
   (WPA2; WPA3 with management-frame protection required) and hidden-SSID status. Two is a small reference; the C5 saw 65 where the PC saw 2.
 - 27 of the 65 entries have no visible SSID (hidden or extra BSSIDs of multi-SSID access points). This is plausible but was not checked individually.
 - Heap with Wi-Fi running: 183 212 bytes free, minimum 175 376, flat over the 100 s (it was 323 060 before Wi-Fi started). Tasks: 7.
+
+### Phase 4: deauth detection
+- Firmware: `deauth_tracker` counts deauth/disassoc frames per (sender, receiver, kind, protected) in a 16-entry table; once per hop cycle
+  (about 24 s) the pipeline sends one `wifi.deauth.summary` event per entry (and `wifi.deauth.overflow` for frames that did not fit). A flood costs
+  at most 17 lines per cycle. Host tests in CI.
+- Add-on thresholds (per summary, so per 2 s of listening on one channel): 10+ unprotected frames from one sender to one receiver = warning,
+  30+ = high; 3+ to broadcast = high; 20+ frames beyond the 16 tracked pairs in a cycle = `deauth_flood` (forged senders). Protected (802.11w) frames
+  are ignored: they cannot be forged. Every message carries the listening share (about 8 % per channel).
+- Measured on the board, 10 min of ordinary traffic: 7 summaries, 35 frames, all unprotected, all sent by access points to clients, mostly
+  reason 7 (routine). One burst of 15 frames (reason 2, channel 36): it would have been a false high alert at the first threshold (10 = high), so
+  10-29 is only a warning. No attack was simulated: the thresholds are not validated against a real deauth attack, and sending one is outside this
+  project (the sensor never transmits); test it only on your own network with your own equipment.
+- A deauth with a forged AP address looks like the AP's own frame. Only protected-management-frame networks (WPA3 or PMF) resist it.
 
 ### Not verified yet
 - Host unit tests cover only the parser. They have not run on the dev PC (no compiler); they run in GitHub Actions. Not covered by any test: `ap_inventory`, the pipeline, the scheduler (hardware-checked only).

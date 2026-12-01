@@ -2,6 +2,7 @@
 
 #include <string.h>
 #include "ap_inventory.h"
+#include "deauth_tracker.h"
 #include "esp_timer.h"
 #include "frame_parser.h"
 #include "transport_usb.h"
@@ -75,8 +76,14 @@ void wifi_pipeline_handle(const wg_rx_item_t *item)
         case WG_FRAME_PROBE_REQUEST: s_stats.probe_requests++; break;
         case WG_FRAME_ASSOC_REQUEST:
         case WG_FRAME_REASSOC_REQUEST: s_stats.assoc_requests++; break;
-        case WG_FRAME_DEAUTH: s_stats.deauth++; break;
-        case WG_FRAME_DISASSOC: s_stats.disassoc++; break;
+        case WG_FRAME_DEAUTH:
+        case WG_FRAME_DISASSOC: {
+            bool dis = (f.kind == WG_FRAME_DISASSOC);
+            if (dis) s_stats.disassoc++;
+            else s_stats.deauth++;
+            wg_deauth_record(f.src, f.dst, f.bssid, dis, f.protected_frame, f.reason_code, item->channel);
+            break;
+        }
         default: s_stats.other_mgmt++; break;
     }
 }
@@ -103,6 +110,36 @@ void wifi_pipeline_report_inventory(void)
     cJSON_AddNumberToObject(end, "ap_count", (double)n);
     cJSON_AddNumberToObject(end, "evictions", ap_inventory_evictions());
     transport_usb_send(end);
+}
+
+void wifi_pipeline_report_deauth(void)
+{
+    wg_deauth_entry_t e[WG_DEAUTH_MAX];
+    uint32_t overflow = 0;
+    size_t n = wg_deauth_drain(e, WG_DEAUTH_MAX, &overflow);
+    for (size_t i = 0; i < n; i++) {
+        char mac[18];
+        cJSON *obj = transport_usb_envelope("event");
+        cJSON_AddStringToObject(obj, "event", "wifi.deauth.summary");
+        cJSON_AddStringToObject(obj, "frame", e[i].disassoc ? "disassoc" : "deauth");
+        wg_format_mac(e[i].src, mac);
+        cJSON_AddStringToObject(obj, "src", mac);
+        wg_format_mac(e[i].dst, mac);
+        cJSON_AddStringToObject(obj, "dst", mac);
+        wg_format_mac(e[i].bssid, mac);
+        cJSON_AddStringToObject(obj, "bssid", mac);
+        cJSON_AddNumberToObject(obj, "count", e[i].count);
+        cJSON_AddNumberToObject(obj, "reason", e[i].reason);
+        cJSON_AddNumberToObject(obj, "channel", e[i].channel);
+        cJSON_AddBoolToObject(obj, "protected", e[i].protected_frame);
+        transport_usb_send(obj);
+    }
+    if (overflow > 0) {
+        cJSON *obj = transport_usb_envelope("event");
+        cJSON_AddStringToObject(obj, "event", "wifi.deauth.overflow");
+        cJSON_AddNumberToObject(obj, "count", overflow);
+        transport_usb_send(obj);
+    }
 }
 
 void wifi_pipeline_get_stats(wg_pipeline_stats_t *out)
