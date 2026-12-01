@@ -40,3 +40,15 @@ Events (JSON, `wifi_guard/<sensor_id>/events`): the ones in the add-on README pl
 - Hidden networks show as `<hidden>` until a probe response reveals the name.
 - Deauth summaries come from about 2 s of listening on each channel out of every 24 s.
 - No test of any of this inside Home Assistant yet.
+
+## Dashboard
+`ha_addon/dashboard.json` is a ready Lovelace configuration (one view: security, the air around the house, sensor health). It uses only built-in cards.
+Create a dashboard (Settings > Dashboards > Add dashboard > "Wi-Fi Guard"), open it, then menu > Raw configuration editor, and paste the file.
+It expects the default `sensor_id` (`wifi_guard_c5_01`): the entities are `sensor.<sensor_id>_<name>`.
+
+## Memory on a small Home Assistant machine
+- The add-on is one small Python process (no web server, no extra database server). Measure it on your machine with `docker stats --no-stream`.
+- Only the "Last alert" entity carries an attribute; the other twelve have none, which keeps Home Assistant's state machine and the recorder small.
+- Diagnostics (free memory, firmware, listening share, dropped frames) are marked as diagnostic entities and have no long-term statistics.
+- SQLite uses a 256 KiB cache. Events older than 90 days are removed.
+- MQTT messages are tiny: one state message (a few hundred bytes) every 30 s and when an alert happens, plus 13 retained discovery messages.
