@@ -1,4 +1,4 @@
-# UNODE Wi-Fi Guard C5: development log
+﻿# UNODE Wi-Fi Guard C5: development log
 
 Passive-only wireless security observation on the ESP32-C5, next generation of the ESP8266 `wifi_guard`.
 Design base: the owner's implementation prompt (phases 0-7). The security observation subsystem never transmits.
@@ -29,7 +29,7 @@ Design base: the owner's implementation prompt (phases 0-7). The security observ
   (`partial`, security stays UNKNOWN rather than guessing OPEN). `wg_sanitize_ssid` makes SSIDs valid UTF-8 before they go into JSON.
 - `wifi_monitor`: Wi-Fi driver in null mode, band mode auto (2.4 + 5 GHz), country US, promiscuous filter = management frames only, callback copies
   up to 448 bytes into a 16-slot queue (never blocks; drops are counted).
-- `ap_inventory`: 96 entries, keyed by BSSID, least-recently-seen replacement, no dynamic allocation.
+- `ap_inventory`: 256 entries (96 overflowed: 264 evictions in 82 min), keyed by BSSID, least-recently-seen replacement, no dynamic allocation.
 - `wifi_pipeline`: parse, update inventory, emit `event` (`wifi.ap.observed`, `wifi.ap.changed`), `inventory` snapshots every 60 s.
 - `channel_scheduler`: channels 1, 6, 11 and 36, 40, 44, 48, 149, 153, 157, 161, 165 (non-DFS, US); dwell 2000 ms (config 100-10000);
   a `diagnostic` message after every cycle with per-channel visits, frames, dwell time and failures.
