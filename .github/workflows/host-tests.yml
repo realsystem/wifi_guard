@@ -1,7 +1,8 @@
 name: host-tests
 
-# Runs the radio-free firmware code on a PC: the 802.11 frame parser unit tests (synthetic frames only,
-# with AddressSanitizer and UBSan) and the passive-only source check. No ESP-IDF needed.
+# Runs everything that needs no board and no ESP-IDF, through the same script a contributor runs locally:
+# C unit tests (frame parser, deauth counter, config commands) with AddressSanitizer + UBSan, the passive-only
+# source check, and the Home Assistant receiver tests.
 on:
   push:
     branches: [main]
@@ -20,29 +21,5 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - name: Build the parser tests
-        working-directory: firmware/wifi_guard_c5
-        run: |
-          gcc -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -fno-sanitize-recover=all \
-            -Imain test/test_frame_parser.c main/frame_parser.c -o test_frame_parser
-      - name: Run the parser tests
-        working-directory: firmware/wifi_guard_c5
-        run: ./test_frame_parser
-      - name: Deauth tracker tests
-        working-directory: firmware/wifi_guard_c5
-        run: |
-          gcc -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -fno-sanitize-recover=all \
-            -Imain test/test_deauth_tracker.c main/deauth_tracker.c -o test_deauth_tracker
-          ./test_deauth_tracker
-      - name: Config command tests
-        working-directory: firmware/wifi_guard_c5
-        run: |
-          gcc -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -fno-sanitize-recover=all \
-            -Imain test/test_config_cmd.c main/config_cmd.c main/config_validate.c -o test_config_cmd
-          ./test_config_cmd
-      - name: Add-on receiver tests
-        working-directory: ha_addon/wifi_guard
-        run: python3 test_receiver.py
-      - name: Passive-only check
-        working-directory: firmware/wifi_guard_c5
-        run: python3 tools/check_passive.py
+      - name: Host tests
+        run: bash firmware/wifi_guard_c5/tools/run_host_tests.sh
