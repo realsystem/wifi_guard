@@ -351,7 +351,8 @@ class Guard:
                     bssid,
                 )
 
-            if old["ssid"] != ssid and ssid:
+            # a hidden network that shows its name is not a change; a name replaced by another one is
+            if old["ssid"] and ssid and old["ssid"] != ssid:
                 self._event(
                     f"ssid_change:{bssid}:{shown}", "warning",
                     f"SSID changed for known BSSID {bssid}: "
