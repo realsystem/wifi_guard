@@ -58,5 +58,6 @@ The same program runs on any always-on PC; the board then stays plugged into tha
 1. `pip install -r ha_addon/wifi_guard/requirements.txt`
 2. Copy `ha_addon/wifi_guard/options.example.json` to `%USERPROFILE%\wifi_guard\options.json` and fill in the serial port, the broker address and an MQTT login (never commit that file).
 3. Run `ha_addon/wifi_guard/run_on_pc.ps1`. The database is next to the options file.
+4. To start it automatically at every login and restart it if it stops, run `ha_addon/wifi_guard/install_pc_task.ps1` once (no administrator rights; remove with `-Remove`). It registers the task `WiFiGuardReceiver`; the log is `%USERPROFILE%\wifi_guard\receiver.log`. It runs only while this user is logged in, so a PC that is off, asleep or at the login screen means no monitoring.
 The dashboard and entities are identical. If the PC is off, the entities become unavailable (the broker publishes the sensor's last will), so a stopped PC is visible, not silent.
 Moving to the add-on later: use the same `sensor_id` and the entities keep their history; the baseline database does not move (it starts learning again).
