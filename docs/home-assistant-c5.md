@@ -1,8 +1,8 @@
 # Wi-Fi Guard in Home Assistant
 
 How to install the add-on in `ha_addon/wifi_guard/` (version 0.3.0 or newer) and connect the ESP32-C5 sensor.
-Status: the receiver is tested on a PC (unit tests and a replay of a real board capture). It has **not yet been
-run inside Home Assistant**: treat the first run as a test and read the log.
+Status (2026-12-01): the receiver runs in the owner's Home Assistant through MQTT, started as a PC scheduled task (see the last section); the entities, dashboard and
+default Overview work. The add-on form below has not been run on the Home Assistant host yet (memory and USB power not measured).
 
 ## Install the add-on (local add-on repository, not a signed image)
 1. Copy the `ha_addon` directory to `/addons/local/wifi_guard_repo` (File editor, Samba or SSH add-on). The directory must contain `repository.yaml`.
@@ -13,8 +13,10 @@ run inside Home Assistant**: treat the first run as a test and read the log.
 - **Baseline**: the add-on keeps one baseline per database (`/data`). A fresh install starts learning immediately and treats everything it hears for
   48 h as trusted, including neighbours' networks. Start it when nothing odd is going on, review the enrolled list afterwards, and do not start it
   during a suspected incident. Uninstalling the add-on deletes the database; to restart learning, uninstall and install again.
-- **MQTT account**: create a broker user for this add-on. Give it write access to `wifi_guard/<sensor_id>/#` and `homeassistant/sensor/<sensor_id>/#` and read access to
-  `homeassistant/status` only. (The ACL rollout on your broker is a separate task.)
+- **MQTT account**: the Mosquitto add-on authenticates Home Assistant users, so create a local-only, non-admin user (Settings > People > Users, for example `wifi_guard`).
+  Home Assistant also creates a matching person entity, which you can delete. Such a user can publish to any topic; per-user topic rules are a separate task.
+  If the receiver connects but no entities appear, check that Home Assistant's own MQTT client is connected: all MQTT entities unavailable means it is not (reload the MQTT integration).
+
 ## Connect
 1. Plug the C5 into the machine running Home Assistant with a data-capable USB cable.
 2. In the add-on configuration pick the device. Prefer the `/dev/serial/by-id/...` path (it contains "Espressif" or "USB_JTAG" for the chip's built-in USB);
@@ -39,7 +41,7 @@ Events (JSON, `wifi_guard/<sensor_id>/events`): the ones in the add-on README pl
 - One sensor per add-on instance.
 - Hidden networks show as `<hidden>` until a probe response reveals the name.
 - Deauth summaries come from about 2 s of listening on each channel out of every 24 s.
-- No test of any of this inside Home Assistant yet.
+- The add-on form has not been run on the Home Assistant host; only the PC form has been used for real.
 
 ## Dashboard
 `ha_addon/dashboard.json` is a ready Lovelace configuration (one view: security, the air around the house, sensor health). It uses only built-in cards.
