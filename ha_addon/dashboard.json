@@ -1,0 +1,81 @@
+{
+  "title": "Wi-Fi Guard",
+  "views": [
+    {
+      "title": "Wi-Fi Guard",
+      "path": "overview",
+      "icon": "mdi:shield-check",
+      "type": "sections",
+      "max_columns": 2,
+      "sections": [
+        {
+          "type": "grid",
+          "cards": [
+            {"type": "heading", "heading": "Security", "icon": "mdi:shield-alert-outline"},
+            {
+              "type": "tile",
+              "entity": "sensor.wifi_guard_c5_01_sensor_online",
+              "name": "Sensor",
+              "icon": "mdi:check-network-outline"
+            },
+            {
+              "type": "entities",
+              "show_header_toggle": false,
+              "entities": [
+                {"entity": "sensor.wifi_guard_c5_01_alerts_24h", "name": "Alerts in 24 h"},
+                {"entity": "sensor.wifi_guard_c5_01_unknown_count", "name": "Not in the baseline"},
+                {"entity": "sensor.wifi_guard_c5_01_open_networks", "name": "Open networks nearby"},
+                {"entity": "sensor.wifi_guard_c5_01_deauth_frames", "name": "Deauth frames heard (since boot)"},
+                {"entity": "sensor.wifi_guard_c5_01_baseline", "name": "Baseline"}
+              ]
+            },
+            {
+              "type": "markdown",
+              "title": "Last alert",
+              "content": "{{ states('sensor.wifi_guard_c5_01_last_alert') }}\n\n*{{ state_attr('sensor.wifi_guard_c5_01_last_alert', 'time') or '' }}*"
+            }
+          ]
+        },
+        {
+          "type": "grid",
+          "cards": [
+            {"type": "heading", "heading": "Air around the house", "icon": "mdi:wifi"},
+            {
+              "type": "entities",
+              "show_header_toggle": false,
+              "entities": [
+                {"entity": "sensor.wifi_guard_c5_01_network_count", "name": "Networks seen"},
+                {"entity": "sensor.wifi_guard_c5_01_last_scan", "name": "Last inventory"}
+              ]
+            },
+            {
+              "type": "history-graph",
+              "title": "Networks (24 h)",
+              "hours_to_show": 24,
+              "entities": [
+                {"entity": "sensor.wifi_guard_c5_01_network_count", "name": "Networks"},
+                {"entity": "sensor.wifi_guard_c5_01_unknown_count", "name": "Not in baseline"}
+              ]
+            }
+          ]
+        },
+        {
+          "type": "grid",
+          "cards": [
+            {"type": "heading", "heading": "Sensor health", "icon": "mdi:chip"},
+            {
+              "type": "entities",
+              "show_header_toggle": false,
+              "entities": [
+                {"entity": "sensor.wifi_guard_c5_01_channel_duty_percent", "name": "Listening per channel"},
+                {"entity": "sensor.wifi_guard_c5_01_frames_dropped", "name": "Frames dropped"},
+                {"entity": "sensor.wifi_guard_c5_01_free_heap_bytes", "name": "Free memory"},
+                {"entity": "sensor.wifi_guard_c5_01_firmware_version", "name": "Firmware"}
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

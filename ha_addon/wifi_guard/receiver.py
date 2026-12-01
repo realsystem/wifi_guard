@@ -72,6 +72,7 @@ def db_connect():
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA foreign_keys=ON")
+    conn.execute("PRAGMA cache_size=-256")   # 256 KiB page cache: the database is small and memory on the Pi is not
     conn.executescript("""
     CREATE TABLE IF NOT EXISTS metadata (
       key TEXT PRIMARY KEY, value TEXT NOT NULL
@@ -212,27 +213,38 @@ class Guard:
             ("last_scan", "Last completed scan", "clock-outline", None),
             ("sensor_online", "Sensor online", "check-network-outline", None),
             ("baseline", "Baseline status", "shield-check", None),
+            ("alerts_24h", "Alerts in 24 h", "bell-alert-outline", "measurement"),
+            ("open_networks", "Open networks nearby", "lock-open-alert-outline", "measurement"),
+            ("last_alert", "Last alert", "alert-decagram-outline", None),
             ("deauth_frames", "Deauthentication frames heard", "wifi-off", "total_increasing"),
             ("frames_dropped", "Frames dropped or unparsed", "alert-circle-outline", "total_increasing"),
             ("channel_duty_percent", "Time listening per channel", "radar", "measurement"),
-            ("free_heap_bytes", "Sensor free memory", "memory", "measurement"),
+            ("free_heap_bytes", "Sensor free memory", "memory", None),
             ("firmware_version", "Sensor firmware", "chip", None),
         ]
         units = {"network_count": "networks", "unknown_count": "APs", "channel_duty_percent": "%",
-                 "free_heap_bytes": "B"}
+                 "free_heap_bytes": "B", "alerts_24h": "alerts", "open_networks": "networks"}
         for key, name, icon, state_class in entities:
             config = {
                 "name": name,
                 "unique_id": f"{self.sensor_id}_{key}",
+                # a fixed entity id, so dashboards can name it (otherwise Home Assistant derives it from the display name)
+                "default_entity_id": f"sensor.{self.sensor_id}_{key}",
+                "has_entity_name": True,
                 "state_topic": f"{self.topic}/state",
                 "value_template": "{{ value_json." + key + " | default('unknown') }}",
-                "json_attributes_topic": f"{self.topic}/state",
                 "availability_topic": self.availability_topic,
                 "payload_available": "online",
                 "payload_not_available": "offline",
                 "device": device,
                 "icon": "mdi:" + icon,
             }
+            if key == "last_alert":
+                # the only entity with an attribute (the time): the others would each carry a copy of the whole state
+                config["json_attributes_topic"] = f"{self.topic}/state"
+                config["json_attributes_template"] = "{{ {'time': value_json.last_alert_time | default('never')} | tojson }}"
+            if key in ("frames_dropped", "channel_duty_percent", "free_heap_bytes", "firmware_version"):
+                config["entity_category"] = "diagnostic"
             if state_class:
                 config["state_class"] = state_class
             if key in units:
@@ -265,6 +277,7 @@ class Guard:
         }
         publish_json(self.client, f"{self.topic}/events", payload)
         log.warning("EVENT %s: %s", severity, message)
+        self._publish_state()   # alerts_24h and last_alert change now, not at the next heartbeat
 
     def _prune(self):
         if time.time() - self.last_prune < 86400:
@@ -525,6 +538,13 @@ class Guard:
             unknown = self.conn.execute(
                 "SELECT COUNT(*) AS n FROM aps WHERE trusted=0"
             ).fetchone()["n"]
+        day_ago = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat(timespec="seconds")
+        alerts_24h = self.conn.execute(
+            "SELECT COUNT(*) AS n FROM events WHERE created_at>=?", (day_ago,)).fetchone()["n"]
+        open_networks = self.conn.execute(
+            "SELECT COUNT(*) AS n FROM aps WHERE auth='OPEN' AND last_seen>=?", (day_ago,)).fetchone()["n"]
+        last = self.conn.execute(
+            "SELECT message, created_at FROM events ORDER BY id DESC LIMIT 1").fetchone()
         online = bool(self.last_heartbeat and
                       time.time() - self.last_heartbeat < HEARTBEAT_TIMEOUT)
         state = {
@@ -534,6 +554,11 @@ class Guard:
             "sensor_online": "ON" if online else "OFF",
             "baseline": "complete" if complete else "learning",
             "last_heartbeat": utc_now() if online else "stale",
+            "alerts_24h": int(alerts_24h),
+            "open_networks": int(open_networks),
+            # a Home Assistant state is limited to 255 characters
+            "last_alert": (last["message"][:240] if last else "none"),
+            "last_alert_time": (last["created_at"] if last else "never"),
         }
         for key in ("deauth_frames", "frames_dropped", "channel_duty_percent", "free_heap_bytes",
                     "firmware_version", "table_evictions", "reset_reason", "chip_model"):

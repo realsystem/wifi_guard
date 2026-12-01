@@ -188,7 +188,7 @@ class ReceiverTest(unittest.TestCase):
         self.guard.on_mqtt_connect()   # what paho's on_connect triggers: availability + a republish request
         self.guard.service_republish()
         configs = [(t, json.loads(p)) for t, p in self.client.published if t.startswith("homeassistant/sensor/")]
-        self.assertEqual(len(configs), 10)
+        self.assertEqual(len(configs), 13)
         ids = [c["unique_id"] for _, c in configs]
         self.assertEqual(len(ids), len(set(ids)))
         state_topic = self.guard.topic + "/state"
@@ -197,10 +197,24 @@ class ReceiverTest(unittest.TestCase):
             for key in ("name", "unique_id", "state_topic", "value_template", "availability_topic", "device"):
                 self.assertIn(key, c)
             self.assertEqual(c["state_topic"], state_topic)
+            self.assertEqual(c["default_entity_id"], "sensor.t_" + topic.split("/")[-2])
+            self.assertTrue(c["has_entity_name"])
             self.assertEqual(c["device"]["identifiers"], ["t"])
             self.assertEqual(c["device"]["model"], "ESP32-C5 passive Wi-Fi sensor")
         retained = [t for t, _ in self.client.published]
         self.assertIn(self.guard.availability_topic, retained)
+
+    def test_alert_stats_for_the_dashboard(self):
+        self.feed(inv("AA:BB:CC:00:00:20", security="OPEN"), inv_end(1))
+        state = self.client.topics("/state")[-1]
+        self.assertEqual(state["open_networks"], 1)
+        self.assertEqual(state["alerts_24h"], 0)
+        self.assertEqual(state["last_alert"], "none")
+        self.feed(self.deauth(40))
+        state = self.client.topics("/state")[-1]      # published when the alert happened, not at the next heartbeat
+        self.assertEqual(state["alerts_24h"], 1)
+        self.assertIn("40 unprotected", state["last_alert"])
+        self.assertLessEqual(len(state["last_alert"]), 240)
 
     def test_hostile_input_does_not_raise(self):
         self.feed("{", "[]", "null", json.dumps({"message_type": 5, "protocol_version": 1}),
