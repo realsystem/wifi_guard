@@ -1,5 +1,5 @@
 name: Wi-Fi Guard Serial Receiver
-version: "0.1.0"
+version: "0.2.0"
 slug: wifi_guard
 description: Receives passive ESP8266 Wi-Fi observations over USB serial and publishes MQTT sensors/events.
 url: https://example.invalid/wifi-guard

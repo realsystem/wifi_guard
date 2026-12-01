@@ -28,6 +28,9 @@ jobs:
       - name: Run the parser tests
         working-directory: firmware/wifi_guard_c5
         run: ./test_frame_parser
+      - name: Add-on receiver tests
+        working-directory: ha_addon/wifi_guard
+        run: python3 test_receiver.py
       - name: Passive-only check
         working-directory: firmware/wifi_guard_c5
         run: python3 tools/check_passive.py
