@@ -87,11 +87,13 @@ Bad values, unknown keys and unknown commands are rejected with the board unchan
 - After a USB replug the receiver reopened the port while Windows was still re-enumerating it; the open succeeded but no data ever arrived and nothing noticed
   (sensor OFF in Home Assistant until a restart) -> the receiver reopens a port that is silent for 90 s.
 - Task Scheduler alone did not restart a killed receiver (it only restarts a task that reports failure) -> the PC script restarts it itself after 15 s.
+- Real replug test of the silent-port watchdog (2026-12-01): the C5 was unplugged for about 12 minutes and replugged; the receiver opened the port during re-enumeration (dead handle), the 90 s watchdog reopened it, and the boot message arrived 94 s after the replug; Home Assistant showed the sensor online again with no manual step.
+- That replug also raised a false high alert, "alive but no scan completed for 934 s": the stale-scan timer still counted from before the outage -> the timer now restarts when the sensor's boot message arrives (test added; it fails without the fix).
 - Home Assistant's own MQTT client had been disconnected since its host booted ("Not authorized"), so no discovery message was seen -> reloading the MQTT integration fixed it.
 
 ## Not verified yet
 - 24 h stability (heap flat, no drops, sensor never offline): the receiver has run continuously only since 2026-12-01 10:27. Check free heap, frames dropped and uptime in Home Assistant.
-- A real USB replug with the silent-port watchdog in place (unit-tested with a fake port only), and a real logoff/login or reboot with the scheduled task.
+- A real logoff/login or reboot with the scheduled task. (A real USB replug with the silent-port watchdog: VERIFIED 2026-12-01 19:16-19:17, see below.)
 - NVS-corrupt fallback. Behaviour under very busy RF (queue drops).
 - Real 802.11w deauth and association traffic on live air (only beacons, probe responses and plain deauths were seen).
 - No host test covers `ap_inventory.c` (pure C and testable: eviction, hidden-SSID handling, change detection), the pipeline or the scheduler.

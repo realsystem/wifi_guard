@@ -260,6 +260,18 @@ class ReceiverTest(unittest.TestCase):
             receiver.serial.Serial, receiver.stop_event, receiver.SERIAL_SILENCE_SECONDS = saved
         self.assertEqual(len(opens), 3)
 
+    def test_no_stale_scan_alert_right_after_the_sensor_boots(self):
+        # the sensor was unplugged for 15 minutes; the old last-scan time must not count against the freshly booted sensor
+        self.guard.last_scan_time = time.time() - 934
+        self.feed(json.dumps({"protocol_version": 1, "message_type": "status", "status": "boot", "firmware_version": "0.3.0", "chip_model": "esp32c5", "reset_reason": "usb"}))
+        self.guard._check_scan_stale()
+        self.assertEqual([e for e in self.event_names() if e == "scan_stale"], [])
+
+    def test_alive_but_blind_sensor_still_raises_scan_stale(self):
+        self.feed(json.dumps({"protocol_version": 1, "message_type": "status", "status": "boot", "firmware_version": "0.3.0", "chip_model": "esp32c5", "reset_reason": "usb"}))
+        self.guard.last_scan_time = time.time() - 200   # heartbeat is fresh, but no inventory for 200 s
+        self.guard._check_scan_stale()
+        self.assertEqual([e for e in self.event_names() if e == "scan_stale"], ["scan_stale"])
     def test_hostile_input_does_not_raise(self):
         self.feed("{", "[]", "null", json.dumps({"message_type": 5, "protocol_version": 1}),
                   json.dumps({"protocol_version": 1, "message_type": "inventory", "inventory": "ap", "bssid": 7}),

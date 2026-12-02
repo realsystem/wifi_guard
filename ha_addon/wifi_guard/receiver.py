@@ -419,6 +419,9 @@ class Guard:
         if kind == "status":
             status = msg.get("status")
             if status == "boot":
+                # a freshly booted sensor needs up to a minute for its first inventory: measure "no scan" from now, not
+                # from before an outage (found 2026-12-01: a replug after 15 min raised a false "alive but blind" alert)
+                self.last_scan_time = time.time()
                 for key in ("firmware_version", "chip_model", "reset_reason"):
                     c5[key] = clean(msg.get(key, ""), 40)
                 log.info("C5 boot: %s", {k: clean(v, 40) for k, v in msg.items()
