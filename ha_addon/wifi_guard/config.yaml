@@ -1,5 +1,5 @@
 name: Wi-Fi Guard Serial Receiver
-version: "0.3.0"
+version: "0.3.1"
 slug: wifi_guard
 description: Receives passive Wi-Fi observations from the ESP32-C5 sensor over USB serial; detects rogue access points and deauthentication floods; publishes MQTT sensors/events.
 url: https://example.invalid/wifi-guard
@@ -21,6 +21,7 @@ options:
   mqtt_password: ""
   baseline_hours: 48
   sensor_id: wifi_guard_c5_01
+  state_publish_seconds: 300
 schema:
   device: device(subsystem=tty)
   mqtt_host: str
@@ -29,3 +30,4 @@ schema:
   mqtt_password: password
   baseline_hours: int
   sensor_id: str
+  state_publish_seconds: int

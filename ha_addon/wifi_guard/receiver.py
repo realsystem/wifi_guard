@@ -32,6 +32,13 @@ DEAUTH_BROADCAST_COUNT = 3  # to everyone: a few are already unusual
 DEAUTH_OVERFLOW_COUNT = 20   # frames beyond the sensor's 16 tracked pairs in one cycle
 C5_PROTOCOL_VERSION = 1
 C5_MAX_SIGHTING_AGE_S = 300  # an inventory entry not heard for this long is not a fresh sighting
+# The state message used to go out with every heartbeat (30 s) and every inventory report (60 s), and each one made Home Assistant
+# write several sensor states (last scan, free heap, counters). On a small Raspberry Pi that is needless load, so unchanged state is
+# now published at most this often. A change of anything in STATE_IMPORTANT_KEYS, a request from Home Assistant, or `force` goes out at once.
+STATE_PUBLISH_SECONDS = 300
+STATE_PUBLISH_MIN, STATE_PUBLISH_MAX = 30, 3600   # option range; 0 turns the throttle off (publish on every call, the old behaviour)
+STATE_IMPORTANT_KEYS = ("network_count", "unknown_count", "sensor_online", "baseline", "alerts_24h", "open_networks",
+                        "last_alert", "last_alert_time", "firmware_version", "chip_model", "reset_reason")
 BSSID_RE = re.compile(r"^[0-9A-F]{2}(:[0-9A-F]{2}){5}$")
 
 logging.basicConfig(
@@ -150,6 +157,10 @@ class Guard:
         self.cooldowns = {}
         self.last_prune = 0
         self.republish = threading.Event()   # set by the MQTT thread, served by the main thread (SQLite is single-thread)
+        interval = to_int(opts.get("state_publish_seconds", STATE_PUBLISH_SECONDS), STATE_PUBLISH_SECONDS)
+        self.state_publish_seconds = 0 if interval <= 0 else max(STATE_PUBLISH_MIN, min(STATE_PUBLISH_MAX, interval))
+        self._state_sent_at = 0.0            # when the state message last went out
+        self._state_sent_key = None          # the STATE_IMPORTANT_KEYS values it carried
         self._initialize_baseline()
 
     # --- baseline -----------------------------------------------------------------------------
@@ -200,7 +211,7 @@ class Guard:
         if self.republish.is_set():
             self.republish.clear()
             self._publish_discovery()
-            self._publish_state()
+            self._publish_state(force=True)   # Home Assistant (re)connected or restarted: its entities need a value now
 
     def _publish_discovery(self):
         device = {
@@ -536,7 +547,7 @@ class Guard:
             self.bad_lines += 1
             log.debug("Ignoring a message without message_type: %r", str(msg)[:120])
 
-    def _publish_state(self):
+    def _publish_state(self, force=False):
         total = self.conn.execute("SELECT COUNT(*) AS n FROM aps").fetchone()["n"]
         complete = self.baseline_complete()
         unknown = 0
@@ -570,6 +581,12 @@ class Guard:
                     "firmware_version", "table_evictions", "reset_reason", "chip_model"):
             if key in self.c5:
                 state[key] = self.c5[key]
+        important = tuple(state.get(k) for k in STATE_IMPORTANT_KEYS)
+        now = time.time()
+        if (not force and self.state_publish_seconds and important == self._state_sent_key
+                and now - self._state_sent_at < self.state_publish_seconds):
+            return   # nothing that matters changed and the last message is recent: Home Assistant keeps the values it has
+        self._state_sent_key, self._state_sent_at = important, now
         publish_json(self.client, f"{self.topic}/state", state, retain=True)
 
     def run(self):

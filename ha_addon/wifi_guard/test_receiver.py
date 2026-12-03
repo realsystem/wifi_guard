@@ -281,5 +281,73 @@ class ReceiverTest(unittest.TestCase):
         self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM aps").fetchone()[0], 0)
 
 
+def telemetry(heap, uptime=60, deauth=0):
+    return json.dumps({"protocol_version": 1, "message_type": "telemetry", "status": "heartbeat", "uptime_s": uptime,
+                       "free_heap_bytes": heap, "wifi": {"deauth": deauth, "dropped_queue_full": 0, "dropped_bad": 0}})
+
+
+class StateThrottleTest(unittest.TestCase):
+    """The state message is published at most every state_publish_seconds unless something that matters changed."""
+
+    def make(self, **opts):
+        self.tmp = tempfile.mkdtemp()
+        receiver.DB_PATH = os.path.join(self.tmp, "t.sqlite3")
+        self.conn = receiver.db_connect()
+        self.client = FakeClient()
+        self.guard = receiver.Guard(dict({"sensor_id": "t", "baseline_hours": 48}, **opts), self.conn, self.client)
+        return self.guard
+
+    def tearDown(self):
+        self.conn.close()
+
+    def states(self):
+        return self.client.topics("/state")
+
+    def test_unchanged_state_is_published_once_per_interval(self):
+        g = self.make(state_publish_seconds=300)
+        g.handle_line(telemetry(180000))          # first message: the state goes out
+        g.handle_line(telemetry(179000, 90))      # heap and uptime are not "important": held back
+        g.handle_line(telemetry(178000, 120))
+        self.assertEqual(len(self.states()), 1)
+        g._state_sent_at -= 301                   # the interval has passed
+        g.handle_line(telemetry(177000, 150))
+        self.assertEqual(len(self.states()), 2)
+        self.assertEqual(self.states()[-1]["free_heap_bytes"], 177000)   # and it carries the latest value
+
+    def test_important_change_is_published_at_once(self):
+        g = self.make(state_publish_seconds=300)
+        g.handle_line(telemetry(180000))
+        g.handle_line(inv("AA:BB:CC:00:00:01"))
+        g.handle_line(inv_end(1))                 # the number of networks changed
+        self.assertEqual(len(self.states()), 2)
+        self.assertEqual(self.states()[-1]["network_count"], 1)
+
+    def test_sensor_going_offline_is_published_at_once(self):
+        g = self.make(state_publish_seconds=300)
+        g.handle_line(telemetry(180000))
+        self.assertEqual(self.states()[-1]["sensor_online"], "ON")
+        g.last_heartbeat = time.time() - receiver.HEARTBEAT_TIMEOUT - 1
+        g._publish_state()
+        self.assertEqual(len(self.states()), 2)
+        self.assertEqual(self.states()[-1]["sensor_online"], "OFF")
+
+    def test_home_assistant_republish_forces_the_state(self):
+        g = self.make(state_publish_seconds=300)
+        g.handle_line(telemetry(180000))
+        g.on_mqtt_message("homeassistant/status", "online")     # Home Assistant restarted
+        g.service_republish()
+        self.assertEqual(len(self.states()), 2)
+
+    def test_zero_turns_the_throttle_off_and_the_range_is_clamped(self):
+        g = self.make(state_publish_seconds=0)
+        for i in range(3):
+            g.handle_line(telemetry(180000 - i))
+        self.assertEqual(len(self.states()), 3)
+        self.assertEqual(self.make(state_publish_seconds=5).state_publish_seconds, receiver.STATE_PUBLISH_MIN)
+        self.assertEqual(self.make(state_publish_seconds=99999).state_publish_seconds, receiver.STATE_PUBLISH_MAX)
+        self.assertEqual(self.make().state_publish_seconds, receiver.STATE_PUBLISH_SECONDS)
+        self.assertEqual(self.make(state_publish_seconds="x").state_publish_seconds, receiver.STATE_PUBLISH_SECONDS)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
