@@ -1,1 +1,1 @@
-{"device":"COM8","mqtt_host":"10.0.0.10","mqtt_port":1883,"mqtt_username":"wifi_guard","mqtt_password":"CHANGE-ME","baseline_hours":48,"sensor_id":"wifi_guard_c5_01"}
+{"device":"COM8","mqtt_host":"10.0.0.10","mqtt_port":1883,"mqtt_username":"wifi_guard","mqtt_password":"CHANGE-ME","baseline_hours":48,"sensor_id":"wifi_guard_c5_01","state_publish_seconds":300}

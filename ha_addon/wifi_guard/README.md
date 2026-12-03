@@ -8,6 +8,9 @@ MQTT discovery entities and events for Home Assistant. Setup and a first-run che
 - `mqtt_host` (usually `core-mosquitto`), `mqtt_port`, `mqtt_username` / `mqtt_password`.
 - `baseline_hours`: learning period (default 48).
 - `sensor_id`: stable identifier, default `wifi_guard_c5_01`. One sensor per add-on instance.
+- `state_publish_seconds`: how often unchanged state is published (default 300, range 30-3600, 0 = on every heartbeat and inventory report as before).
+  A change of online/offline, the baseline, the network or unclassified counts, the alert counters or the sensor firmware goes out at once, and so does the full
+  state after Home Assistant or the MQTT connection restarts. Counters such as free memory, deauth frames heard and "last completed scan" therefore lag by up to this long.
 
 The database is `/data/wifi_guard.sqlite3`. Uninstalling the add-on deletes it, and with it the baseline.
 
